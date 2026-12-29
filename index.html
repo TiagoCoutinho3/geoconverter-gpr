@@ -16,6 +16,11 @@ select,input,button{font:inherit;max-width:100%}
 button{background:var(--ac);color:var(--card);border:0;padding:12px;width:100%}
 button:disabled{opacity:.4}
 #camadas{max-height:220px;overflow:auto}
+.abas{display:flex;gap:4px;margin-bottom:4px}.abas button{background:var(--card);color:var(--fg);border:2px solid var(--ac)}
+.abas button[aria-pressed=true]{background:var(--ac);color:var(--card)}
+#areas{max-height:260px;overflow:auto}
+#areas div{display:flex;align-items:center;gap:8px}
+#areas button{flex:1;display:flex;justify-content:space-between;background:var(--card);color:var(--fg);border-bottom:1px solid var(--ln);padding:8px}
 #mapa{height:380px;border:1px solid var(--ln)}
 </style>
 </head>
@@ -32,10 +37,13 @@ button:disabled{opacity:.4}
     </select></label>
   <label><input type="checkbox" id="poli" checked> Gerar polígonos das polilinhas fechadas</label>
   <label><input type="checkbox" id="txt" checked> Incluir textos (como pontos)</label>
+  <label>Ignorar polígonos menores que <input type="number" id="min" value="1" min="0" step="1" style="width:6em"> m²</label>
 </section>
 <section><b>Camadas</b><div id="camadas">Escolha um arquivo.</div></section>
 <p id="info" role="status"></p>
+<div class="abas"><button id="aPol" aria-pressed="true">Polígonos e áreas</button><button id="aTudo" aria-pressed="false">Completa</button></div>
 <div id="mapa"></div>
+<div id="areas"></div>
 <p><button id="baixar" disabled>Baixar .zip (completo)</button></p>
 <p><label>Conteúdo do .shp <select id="qual"><option value="poligonos,5">Polígonos</option><option value="linhas,3">Linhas</option><option value="textos,1">Textos (pontos)</option></select></label>
 <button id="soShp" disabled>Baixar só o .shp</button></p>
@@ -107,28 +115,65 @@ function fechar(o){
   const [a,z]=[pts[0],pts[pts.length-1]];
   ents.push({camada:o.camada,pts,fechada:pts.length>3&&Math.hypot(a[0]-z[0],a[1]-z[1])<0.001});
 }
+function area(p){let a=0;const [x0,y0]=p[0];for(let i=1;i<p.length;i++)a+=(p[i-1][0]-x0)*(p[i][1]-y0)-(p[i][0]-x0)*(p[i-1][1]-y0);return Math.abs(a)/2}
+const m2=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' m²';
+let modo='pol';
+function centro(p){let a=0,x=0,y=0;const [x0,y0]=p[0];for(let i=1;i<p.length;i++){const ax=p[i-1][0]-x0,ay=p[i-1][1]-y0,bx=p[i][0]-x0,by=p[i][1]-y0,f=ax*by-bx*ay;a+=f;x+=(ax+bx)*f;y+=(ay+by)*f}return a?[x0+x/(3*a),y0+y/(3*a)]:p[0]}
+function dentro([x,y],p){let d=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,e]=p[j];if((b>y)!==(e>y)&&x<(c-a)*(y-b)/(e-b)+a)d=!d}return d}
+// remove repetidos e marca contornos que abraçam vários lotes
+function analisar(lista){
+  const u=[];
+  for(const e of lista){
+    e.area=area(e.pts);e.c=centro(e.pts);
+    if(!u.some(o=>Math.abs(o.area-e.area)<0.5&&Math.hypot(o.c[0]-e.c[0],o.c[1]-e.c[1])<0.5))u.push(e);
+  }
+  for(const e of u){
+    const f=u.filter(o=>o!==e&&o.area<e.area*0.95&&dentro(o.c,e.pts));
+    e.contorno=f.length>1&&f.reduce((t,o)=>t+o.area,0)>=e.area*0.9;
+  }
+  return u;
+}
 const marcadas=()=>new Set([...document.querySelectorAll('#camadas input:checked')].map(i=>i.value));
 function selecao(){
   const m=marcadas(),s=ents.filter(e=>m.has(e.camada));
-  const pol=$('poli').checked?s.filter(e=>e.fechada):[];
-  return{poligonos:pol,linhas:s.filter(e=>!e.texto&&!pol.includes(e)),textos:$('txt').checked?s.filter(e=>e.texto):[]};
+  const pol=$('poli').checked?s.filter(e=>e.fechada&&area(e.pts)>=(+$('min').value||0)):[];
+  const todos=analisar(pol),ativos=todos.filter(e=>e.usar??!e.contorno);
+  let k=0;todos.forEach(e=>e.texto=ativos.includes(e)?'Area '+(++k):'Fora');
+  return{todos,repetidos:pol.length-todos.length,poligonos:ativos,linhas:s.filter(e=>e.pts.length>1&&!pol.includes(e)),textos:$('txt').checked?s.filter(e=>e.pts.length===1):[]};
 }
 const utm=()=>`+proj=utm +zone=${$('zona').value} +south +ellps=GRS80 +units=m +no_defs`;
 function desenhar(zoom){
   grupo.clearLayers();
   const s=selecao(),ll=p=>proj4(utm(),'WGS84',p).reverse();
   try{
-    s.poligonos.forEach(e=>L.polygon(e.pts.map(ll),{color:'#ffd400',weight:2}).addTo(grupo));
-    s.linhas.forEach(e=>L.polyline(e.pts.map(ll),{color:'#ff5a36',weight:2}).addTo(grupo));
-    s.textos.forEach(e=>{const d=document.createElement('span');d.textContent=e.texto;
-      L.circleMarker(ll(e.pts[0]),{radius:3,color:'#fff'}).bindTooltip(d).addTo(grupo)});
+    $('areas').textContent='';
+    const fixo=s.poligonos.length<=150;
+    s.todos.forEach(e=>{
+      const ativo=s.poligonos.includes(e);
+      let forma;
+      if(ativo){
+        forma=L.polygon(e.pts.map(ll),{color:'#ffd400',weight:2}).addTo(grupo);
+        if(modo==='pol')forma.bindTooltip(e.texto+'<br>'+m2(e.area),{permanent:fixo,direction:'center'});
+      }
+      if(modo!=='pol')return;
+      const linha=document.createElement('div'),ck=document.createElement('input'),bt=document.createElement('button'),n=document.createElement('span'),v=document.createElement('span');
+      ck.type='checkbox';ck.checked=ativo;ck.onchange=()=>{e.usar=ck.checked;desenhar()};
+      n.textContent=ativo?e.texto:(e.contorno?'Fora (contorno de vários)':'Fora');v.textContent=m2(e.area);bt.append(n,v);
+      bt.onclick=()=>{const f=L.polygon(e.pts.map(ll));mapa.fitBounds(f.getBounds());if(forma)forma.openTooltip()};
+      linha.append(ck,bt);$('areas').append(linha);
+    });
+    if(modo==='tudo'){
+      s.linhas.forEach(e=>L.polyline(e.pts.map(ll),{color:'#ff5a36',weight:2}).addTo(grupo));
+      s.textos.forEach(e=>{const d=document.createElement('span');d.textContent=e.texto;
+        L.circleMarker(ll(e.pts[0]),{radius:3,color:'#fff'}).bindTooltip(d).addTo(grupo)});
+    }
     if(zoom&&grupo.getLayers().length)mapa.fitBounds(grupo.getBounds());
   }catch(err){$('info').textContent='Coordenadas inválidas. Confira se o desenho está georreferenciado em metros.';return}
   const n=s.poligonos.length+s.linhas.length+s.textos.length;
   const fora=Object.entries(ignorados).map(([k,v])=>`${v} ${k}`).join(', ');
   const local=ents.some(e=>e.pts[0][0]<1e5||e.pts[0][0]>9e5);
   $('info').textContent=`${s.poligonos.length} polígonos, ${s.linhas.length} linhas, ${s.textos.length} textos.`
-    +(fora?` Não convertidos: ${fora}.`:'')+(local?' Atenção: há coordenadas que não parecem UTM.':'');
+    +(s.repetidos?` ${s.repetidos} repetidos ignorados.`:'')+(fora?` Não convertidos: ${fora}.`:'')+(local?' Atenção: há coordenadas que não parecem UTM.':'');
   $('baixar').disabled=$('soShp').disabled=!n;
 }
 $('arq').onchange=async ev=>{
@@ -148,6 +193,9 @@ $('arq').onchange=async ev=>{
   desenhar(true);
 };
 $('poli').onchange=$('txt').onchange=()=>desenhar();
+function aba(m){modo=m;$('aPol').setAttribute('aria-pressed',m==='pol');$('aTudo').setAttribute('aria-pressed',m==='tudo');desenhar(true)}
+$('aPol').onclick=()=>aba('pol');$('aTudo').onclick=()=>aba('tudo');
+$('min').onchange=()=>desenhar();
 $('zona').onchange=()=>desenhar(true);
 
 // escrita do shapefile: tipo 1 ponto, 3 linha, 5 polígono
@@ -174,13 +222,13 @@ function caixa(d,o,pts){
   [a,b,c,e].forEach((v,i)=>d.setFloat64(o+8*i,v,true));
 }
 function dbf(lista){
-  const campos=[['camada',100],['texto',254]],rec=355,cab=97;
+  const campos=[['camada',100],['texto',254],['area_m2',18]],rec=373,cab=129;
   const u=new Uint8Array(cab+rec*lista.length+1),d=new DataView(u.buffer),en=new TextEncoder();
   u[0]=3;u[1]=126;u[2]=1;u[3]=1;d.setUint32(4,lista.length,true);d.setUint16(8,cab,true);d.setUint16(10,rec,true);
-  campos.forEach(([n,t],i)=>{const o=32+32*i;u.set(en.encode(n),o);u[o+11]=67;u[o+16]=t});
-  u[96]=13;u.fill(32,cab);
+  campos.forEach(([n,t],i)=>{const o=32+32*i;u.set(en.encode(n),o);u[o+11]=i===2?78:67;u[o+16]=t;if(i===2)u[o+17]=2});
+  u[128]=13;u.fill(32,cab);
   lista.forEach((e,i)=>{let o=cab+rec*i+1;
-    [e.camada,e.texto||''].forEach((v,j)=>{en.encodeInto(v,u.subarray(o,o+campos[j][1]));o+=campos[j][1]})});
+    [e.camada,e.texto||'',e.area?e.area.toFixed(2).padStart(18):''].forEach((v,j)=>{en.encodeInto(v,u.subarray(o,o+campos[j][1]));o+=campos[j][1]})});
   u[u.length-1]=26;return u;
 }
 function salvar(blob,nome){
