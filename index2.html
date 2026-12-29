@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DXF para Shapefile</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:light dark;--bg:#eef1ec;--fg:#17261f;--card:#fff;--ac:#1d6b52;--ln:#b9c4bc}
+@media(prefers-color-scheme:dark){:root{--bg:#121a16;--fg:#e4ece6;--card:#1b2620;--ac:#4cbf96;--ln:#3b4b42}}
+body{margin:0 auto;max-width:760px;padding:16px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+h1{font-size:1.5rem}
+section{background:var(--card);border-left:4px solid var(--ac);padding:12px;margin:12px 0}
+label{display:block;padding:4px 0}
+select,input,button{font:inherit;max-width:100%}
+button{background:var(--ac);color:var(--card);border:0;padding:12px;width:100%}
+button:disabled{opacity:.4}
+#camadas{max-height:220px;overflow:auto}
+#mapa{height:380px;border:1px solid var(--ln)}
+</style>
+</head>
+<body>
+<h1>DXF para Shapefile</h1>
+<p>O arquivo é processado no seu navegador e não é enviado a nenhum servidor.</p>
+<section>
+  <label>Arquivo DXF (texto) <input type="file" id="arq" accept=".dxf"></label>
+  <label>Sistema de coordenadas do desenho
+    <select id="zona">
+      <option value="23">SIRGAS 2000 / UTM 23S (31983)</option>
+      <option value="22">SIRGAS 2000 / UTM 22S (31982)</option>
+      <option value="24">SIRGAS 2000 / UTM 24S (31984)</option>
+    </select></label>
+  <label><input type="checkbox" id="poli" checked> Gerar polígonos das polilinhas fechadas</label>
+  <label><input type="checkbox" id="txt" checked> Incluir textos (como pontos)</label>
+</section>
+<section><b>Camadas</b><div id="camadas">Escolha um arquivo.</div></section>
+<p id="info" role="status"></p>
+<div id="mapa"></div>
+<p><button id="baixar" disabled>Baixar .zip (completo)</button></p>
+<p><label>Conteúdo do .shp <select id="qual"><option value="poligonos,5">Polígonos</option><option value="linhas,3">Linhas</option><option value="textos,1">Textos (pontos)</option></select></label>
+<button id="soShp" disabled>Baixar só o .shp</button></p>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let ents=[],ignorados={};
+const mapa=L.map('mapa').setView([-22.47,-44.45],12);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagem: Esri'}).addTo(mapa);
+const grupo=L.featureGroup().addTo(mapa);
+
+function ler(t){
+  const l=t.split(/\r?\n/),p=[];
+  for(let i=0;i+1<l.length;i+=2)p.push([+l[i],l[i+1].trim()]);
+  const blocos=[];let sec='',cur=null;
+  for(const [c,v] of p){
+    if(c===0){cur={tipo:v,sec,d:[]};blocos.push(cur);if(v==='ENDSEC')sec='';}
+    else if(c===2&&cur&&cur.tipo==='SECTION'){sec=v;}
+    else if(cur)cur.d.push([c,v]);
+  }
+  const g=(e,c,def)=>{const x=e.d.find(a=>a[0]===c);return x?x[1]:def};
+  const ocultas=new Set(blocos.filter(b=>b.sec==='TABLES'&&b.tipo==='LAYER')
+    .filter(b=>(+g(b,70,0)&1)||+g(b,62,7)<0).map(b=>g(b,2,'')));
+  ents=[];ignorados={};let pl=null;
+  const xy=e=>[+g(e,10,0),+g(e,20,0)];
+  for(const e of blocos.filter(b=>b.sec==='ENTITIES')){
+    const camada=g(e,8,'0'),papel=g(e,67,'0')==='1';
+    if(e.tipo==='VERTEX'){if(pl)pl.v.push([...xy(e),+g(e,42,0)]);continue}
+    if(e.tipo==='SEQEND'){if(pl)fechar(pl);pl=null;continue}
+    if(papel||e.tipo==='ENDSEC')continue;
+    if(e.tipo==='LINE')ents.push({camada,pts:[xy(e),[+g(e,11,0),+g(e,21,0)]],fechada:false});
+    else if(e.tipo==='LWPOLYLINE'){
+      const v=[];
+      for(const [c,val] of e.d){
+        if(c===10)v.push([+val,0,0]);
+        else if(c===20&&v.length)v[v.length-1][1]=+val;
+        else if(c===42&&v.length)v[v.length-1][2]=+val;
+      }
+      fechar({camada,v,f:+g(e,70,0)&1});
+    }
+    else if(e.tipo==='POLYLINE')pl={camada,v:[],f:+g(e,70,0)&1};
+    else if(e.tipo==='TEXT'||e.tipo==='MTEXT'){
+      let s=e.d.filter(a=>a[0]===3).map(a=>a[1]).join('')+g(e,1,'');
+      s=s.replace(/\\U\+([0-9A-F]{4})/gi,(m,h)=>String.fromCharCode(parseInt(h,16)))
+         .replace(/\\P/g,' ').replace(/\\[A-Za-z][^;\\{}]*;|[{}]|\\[LlOoKk]/g,'').trim();
+      if(s)ents.push({camada,pts:[xy(e)],texto:s});
+    }
+    else ignorados[e.tipo]=(ignorados[e.tipo]||0)+1;
+  }
+  return ocultas;
+}
+// converte bulge (arco) em segmentos
+function fechar(o){
+  const v=o.v,pts=[];if(v.length<2)return;
+  const n=o.f?v.length:v.length-1;
+  for(let i=0;i<n;i++){
+    const [x1,y1,b]=v[i],[x2,y2]=v[(i+1)%v.length];
+    pts.push([x1,y1]);
+    if(b){
+      const k=(1-b*b)/(4*b),cx=(x1+x2)/2-k*(y2-y1),cy=(y1+y2)/2+k*(x2-x1);
+      const r=Math.hypot(x1-cx,y1-cy),a=Math.atan2(y1-cy,x1-cx),t=4*Math.atan(b);
+      const s=Math.max(2,Math.ceil(Math.abs(t)/0.1));
+      for(let j=1;j<s;j++)pts.push([cx+r*Math.cos(a+t*j/s),cy+r*Math.sin(a+t*j/s)]);
+    }
+  }
+  pts.push(o.f?pts[0]:v[v.length-1].slice(0,2));
+  const [a,z]=[pts[0],pts[pts.length-1]];
+  ents.push({camada:o.camada,pts,fechada:pts.length>3&&Math.hypot(a[0]-z[0],a[1]-z[1])<0.001});
+}
+const marcadas=()=>new Set([...document.querySelectorAll('#camadas input:checked')].map(i=>i.value));
+function selecao(){
+  const m=marcadas(),s=ents.filter(e=>m.has(e.camada));
+  const pol=$('poli').checked?s.filter(e=>e.fechada):[];
+  return{poligonos:pol,linhas:s.filter(e=>!e.texto&&!pol.includes(e)),textos:$('txt').checked?s.filter(e=>e.texto):[]};
+}
+const utm=()=>`+proj=utm +zone=${$('zona').value} +south +ellps=GRS80 +units=m +no_defs`;
+function desenhar(zoom){
+  grupo.clearLayers();
+  const s=selecao(),ll=p=>proj4(utm(),'WGS84',p).reverse();
+  try{
+    s.poligonos.forEach(e=>L.polygon(e.pts.map(ll),{color:'#ffd400',weight:2}).addTo(grupo));
+    s.linhas.forEach(e=>L.polyline(e.pts.map(ll),{color:'#ff5a36',weight:2}).addTo(grupo));
+    s.textos.forEach(e=>{const d=document.createElement('span');d.textContent=e.texto;
+      L.circleMarker(ll(e.pts[0]),{radius:3,color:'#fff'}).bindTooltip(d).addTo(grupo)});
+    if(zoom&&grupo.getLayers().length)mapa.fitBounds(grupo.getBounds());
+  }catch(err){$('info').textContent='Coordenadas inválidas. Confira se o desenho está georreferenciado em metros.';return}
+  const n=s.poligonos.length+s.linhas.length+s.textos.length;
+  const fora=Object.entries(ignorados).map(([k,v])=>`${v} ${k}`).join(', ');
+  const local=ents.some(e=>e.pts[0][0]<1e5||e.pts[0][0]>9e5);
+  $('info').textContent=`${s.poligonos.length} polígonos, ${s.linhas.length} linhas, ${s.textos.length} textos.`
+    +(fora?` Não convertidos: ${fora}.`:'')+(local?' Atenção: há coordenadas que não parecem UTM.':'');
+  $('baixar').disabled=$('soShp').disabled=!n;
+}
+$('arq').onchange=async ev=>{
+  const f=ev.target.files[0];if(!f)return;
+  const buf=await f.arrayBuffer();
+  let t=new TextDecoder('utf-8').decode(buf);
+  if(t.startsWith('AC10')||t.startsWith('AutoCAD Binary')){$('info').textContent='Este não é um DXF em texto. No AutoCAD, salve como DXF (ASCII).';return}
+  const ver=(t.match(/\$ACADVER\s+1\s+AC(\d+)/)||[])[1];
+  if(+ver<1021)t=new TextDecoder('windows-1252').decode(buf);
+  const ocultas=ler(t);
+  $('camadas').textContent='';
+  for(const c of [...new Set(ents.map(e=>e.camada))].sort()){
+    const l=document.createElement('label'),i=document.createElement('input');
+    i.type='checkbox';i.value=c;i.checked=!ocultas.has(c);i.onchange=()=>desenhar();
+    l.append(i,' '+c);$('camadas').append(l);
+  }
+  desenhar(true);
+};
+$('poli').onchange=$('txt').onchange=()=>desenhar();
+$('zona').onchange=()=>desenhar(true);
+
+// escrita do shapefile: tipo 1 ponto, 3 linha, 5 polígono
+function shapefile(lista,tipo){
+  const regs=lista.map(e=>{
+    let pts=e.pts;
+    if(tipo===1){const b=new DataView(new ArrayBuffer(20));b.setInt32(0,1,true);b.setFloat64(4,pts[0][0],true);b.setFloat64(12,pts[0][1],true);return b.buffer}
+    if(tipo===5){let a=0;for(let i=1;i<pts.length;i++)a+=(pts[i][0]-pts[i-1][0])*(pts[i][1]+pts[i-1][1]);if(a<0)pts=[...pts].reverse()}
+    const b=new DataView(new ArrayBuffer(48+16*pts.length));
+    b.setInt32(0,tipo,true);caixa(b,4,pts);b.setInt32(36,1,true);b.setInt32(40,pts.length,true);
+    pts.forEach((p,i)=>{b.setFloat64(48+16*i,p[0],true);b.setFloat64(56+16*i,p[1],true)});
+    return b.buffer;
+  });
+  const todos=lista.flatMap(e=>e.pts);
+  const montar=(tam,escreve)=>{const u=new Uint8Array(tam),d=new DataView(u.buffer);
+    d.setInt32(0,9994);d.setInt32(24,tam/2);d.setInt32(28,1000,true);d.setInt32(32,tipo,true);caixa(d,36,todos);escreve(u,d);return u};
+  const shp=montar(100+regs.reduce((s,r)=>s+8+r.byteLength,0),(u,d)=>{let o=100;regs.forEach((r,i)=>{d.setInt32(o,i+1);d.setInt32(o+4,r.byteLength/2);u.set(new Uint8Array(r),o+8);o+=8+r.byteLength})});
+  const shx=montar(100+8*regs.length,(u,d)=>{let o=100;regs.forEach((r,i)=>{d.setInt32(100+8*i,o/2);d.setInt32(104+8*i,r.byteLength/2);o+=8+r.byteLength})});
+  return{shp,shx};
+}
+function caixa(d,o,pts){
+  let a=Infinity,b=Infinity,c=-Infinity,e=-Infinity;
+  for(const [x,y] of pts){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);e=Math.max(e,y)}
+  [a,b,c,e].forEach((v,i)=>d.setFloat64(o+8*i,v,true));
+}
+function dbf(lista){
+  const campos=[['camada',100],['texto',254]],rec=355,cab=97;
+  const u=new Uint8Array(cab+rec*lista.length+1),d=new DataView(u.buffer),en=new TextEncoder();
+  u[0]=3;u[1]=126;u[2]=1;u[3]=1;d.setUint32(4,lista.length,true);d.setUint16(8,cab,true);d.setUint16(10,rec,true);
+  campos.forEach(([n,t],i)=>{const o=32+32*i;u.set(en.encode(n),o);u[o+11]=67;u[o+16]=t});
+  u[96]=13;u.fill(32,cab);
+  lista.forEach((e,i)=>{let o=cab+rec*i+1;
+    [e.camada,e.texto||''].forEach((v,j)=>{en.encodeInto(v,u.subarray(o,o+campos[j][1]));o+=campos[j][1]})});
+  u[u.length-1]=26;return u;
+}
+function salvar(blob,nome){
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();
+}
+$('soShp').onclick=()=>{
+  const [nome,tipo]=$('qual').value.split(','),lista=selecao()[nome];
+  if(!lista.length){$('info').textContent='Não há '+nome+' na seleção atual. Escolha outro conteúdo.';return}
+  salvar(new Blob([shapefile(lista,+tipo).shp]),nome+'.shp');
+};
+$('baixar').onclick=async()=>{
+  const z=new JSZip(),s=selecao(),zn=+$('zona').value,mc=zn*6-183;
+  const prj=`PROJCS["SIRGAS_2000_UTM_Zone_${zn}S",GEOGCS["GCS_SIRGAS_2000",DATUM["D_SIRGAS_2000",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",10000000.0],PARAMETER["Central_Meridian",${mc}.0],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]`;
+  for(const [nome,tipo] of [['poligonos',5],['linhas',3],['textos',1]]){
+    if(!s[nome].length)continue;
+    const {shp,shx}=shapefile(s[nome],tipo);
+    z.file(nome+'.shp',shp);z.file(nome+'.shx',shx);z.file(nome+'.dbf',dbf(s[nome]));z.file(nome+'.prj',prj);z.file(nome+'.cpg','UTF-8');
+  }
+  salvar(await z.generateAsync({type:'blob'}),'shapefile.zip');
+};
+</script>
+</body>
+</html>
