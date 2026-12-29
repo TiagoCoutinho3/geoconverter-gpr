@@ -30,7 +30,6 @@ button:disabled{opacity:.4}
 </head>
 <body>
 <header><img src="logo.png" alt="Grupo Porto Real"><h1>DXF para Shapefile</h1></header>
-<p>O arquivo é processado no seu navegador e não é enviado a nenhum servidor.</p>
 <section>
   <label>Arquivo DXF (texto) <input type="file" id="arq" accept=".dxf"></label>
   <label>Sistema de coordenadas do desenho
@@ -50,9 +49,9 @@ button:disabled{opacity:.4}
 <div id="mapa"></div>
 <div class="ferr"><button id="bApagar" disabled>Apagar selecionados</button><button id="bDesfazer" disabled>Desfazer</button><button id="bRestaurar" disabled>Restaurar tudo</button></div>
 <div id="areas"></div>
-<p><button id="baixar" disabled>Baixar .zip (completo)</button></p>
 <p><label>Conteúdo do .shp <select id="qual"><option value="poligonos,5">Polígonos</option><option value="linhas,3">Linhas</option><option value="textos,1">Textos (pontos)</option></select></label>
 <button id="soShp" disabled>Baixar só o .shp</button></p>
+<p><button id="baixar" disabled>Baixar .zip (completo)</button></p>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
