@@ -22,6 +22,9 @@ button:disabled{opacity:.4}
 #areas div{display:flex;align-items:center;gap:8px}
 #areas button{flex:1;display:flex;justify-content:space-between;background:var(--card);color:var(--fg);border-bottom:1px solid var(--ln);padding:8px}
 #mapa{height:380px;border:1px solid var(--ln)}
+#mapa.ret{touch-action:none;cursor:crosshair}
+.ferr{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.ferr button{flex:1 1 30%;padding:10px 6px}
+#bRet[aria-pressed=true]{background:#00a3b8}
 </style>
 </head>
 <body>
@@ -42,7 +45,9 @@ button:disabled{opacity:.4}
 <section><b>Camadas</b><div id="camadas">Escolha um arquivo.</div></section>
 <p id="info" role="status"></p>
 <div class="abas"><button id="aPol" aria-pressed="true">Polígonos e áreas</button><button id="aTudo" aria-pressed="false">Completa</button></div>
+<div class="ferr"><button id="bRet" aria-pressed="false">Selecionar por retângulo</button><button id="bLimpar" disabled>Limpar seleção</button></div>
 <div id="mapa"></div>
+<div class="ferr"><button id="bApagar" disabled>Apagar selecionados</button><button id="bDesfazer" disabled>Desfazer</button><button id="bRestaurar" disabled>Restaurar tudo</button></div>
 <div id="areas"></div>
 <p><button id="baixar" disabled>Baixar .zip (completo)</button></p>
 <p><label>Conteúdo do .shp <select id="qual"><option value="poligonos,5">Polígonos</option><option value="linhas,3">Linhas</option><option value="textos,1">Textos (pontos)</option></select></label>
@@ -52,7 +57,7 @@ button:disabled{opacity:.4}
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let ents=[],ignorados={};
+let ents=[],ignorados={},sel=new Set(),historico=[],visiveis=[];
 const mapa=L.map('mapa').setView([-22.47,-44.45],12);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagem: Esri'}).addTo(mapa);
 const grupo=L.featureGroup().addTo(mapa);
@@ -135,7 +140,7 @@ function analisar(lista){
 }
 const marcadas=()=>new Set([...document.querySelectorAll('#camadas input:checked')].map(i=>i.value));
 function selecao(){
-  const m=marcadas(),s=ents.filter(e=>m.has(e.camada));
+  const m=marcadas(),s=ents.filter(e=>m.has(e.camada)&&!e.apagada);
   const pol=$('poli').checked?s.filter(e=>e.fechada&&area(e.pts)>=(+$('min').value||0)):[];
   const todos=analisar(pol),ativos=todos.filter(e=>e.usar??!e.contorno);
   let k=0;todos.forEach(e=>e.texto=ativos.includes(e)?'Area '+(++k):'Fora');
@@ -143,7 +148,7 @@ function selecao(){
 }
 const utm=()=>`+proj=utm +zone=${$('zona').value} +south +ellps=GRS80 +units=m +no_defs`;
 function desenhar(zoom){
-  grupo.clearLayers();
+  grupo.clearLayers();visiveis=[];
   const s=selecao(),ll=p=>proj4(utm(),'WGS84',p).reverse();
   try{
     $('areas').textContent='';
@@ -152,7 +157,7 @@ function desenhar(zoom){
       const ativo=s.poligonos.includes(e);
       let forma;
       if(ativo){
-        forma=L.polygon(e.pts.map(ll),{color:'#ffd400',weight:2}).addTo(grupo);
+        forma=L.polygon(e.pts.map(ll),{color:'#ffd400',weight:2}).addTo(grupo);marcar(e,forma);
         if(modo==='pol')forma.bindTooltip(e.texto+'<br>'+m2(e.area),{permanent:fixo,direction:'center'});
       }
       if(modo!=='pol')return;
@@ -163,9 +168,9 @@ function desenhar(zoom){
       linha.append(ck,bt);$('areas').append(linha);
     });
     if(modo==='tudo'){
-      s.linhas.forEach(e=>L.polyline(e.pts.map(ll),{color:'#ff5a36',weight:2}).addTo(grupo));
+      s.linhas.forEach(e=>marcar(e,L.polyline(e.pts.map(ll),{color:'#ff5a36',weight:2}).addTo(grupo)));
       s.textos.forEach(e=>{const d=document.createElement('span');d.textContent=e.texto;
-        L.circleMarker(ll(e.pts[0]),{radius:3,color:'#fff'}).bindTooltip(d).addTo(grupo)});
+        marcar(e,L.circleMarker(ll(e.pts[0]),{radius:3,color:'#fff'}).bindTooltip(d).addTo(grupo))});
     }
     if(zoom&&grupo.getLayers().length)mapa.fitBounds(grupo.getBounds());
   }catch(err){$('info').textContent='Coordenadas inválidas. Confira se o desenho está georreferenciado em metros.';return}
@@ -175,7 +180,49 @@ function desenhar(zoom){
   $('info').textContent=`${s.poligonos.length} polígonos, ${s.linhas.length} linhas, ${s.textos.length} textos.`
     +(s.repetidos?` ${s.repetidos} repetidos ignorados.`:'')+(fora?` Não convertidos: ${fora}.`:'')+(local?' Atenção: há coordenadas que não parecem UTM.':'');
   $('baixar').disabled=$('soShp').disabled=!n;
+  const vis=new Set(visiveis.map(v=>v[0]));sel.forEach(e=>vis.has(e)||sel.delete(e));
+  botoes();
 }
+// seleção e exclusão de partes do desenho
+const SEL={color:'#00e5ff',weight:4};
+function marcar(e,c){
+  c.cor=c.options.color;c.peso=c.options.weight;visiveis.push([e,c]);
+  if(sel.has(e))c.setStyle(SEL);
+  c.on('click',ev=>{if(retangulo)return;L.DomEvent.stop(ev);alternar(e,c,!sel.has(e));botoes()});
+}
+function alternar(e,c,on){
+  if(on){sel.add(e);c.setStyle(SEL)}else{sel.delete(e);c.setStyle({color:c.cor,weight:c.peso})}
+}
+function botoes(){
+  $('bApagar').textContent='Apagar selecionados'+(sel.size?` (${sel.size})`:'');
+  $('bApagar').disabled=$('bLimpar').disabled=!sel.size;
+  $('bDesfazer').disabled=!historico.length;
+  $('bRestaurar').disabled=!ents.some(e=>e.apagada);
+}
+$('bApagar').onclick=()=>{
+  const l=[...sel];l.forEach(e=>e.apagada=true);historico.push(l);sel.clear();desenhar();
+};
+$('bDesfazer').onclick=()=>{(historico.pop()||[]).forEach(e=>e.apagada=false);desenhar()};
+$('bRestaurar').onclick=()=>{ents.forEach(e=>e.apagada=false);historico=[];desenhar()};
+$('bLimpar').onclick=()=>{visiveis.forEach(([e,c])=>alternar(e,c,false));sel.clear();botoes()};
+let retangulo=false,inicio=null,caixaSel=null;
+$('bRet').onclick=()=>{
+  retangulo=!retangulo;$('bRet').setAttribute('aria-pressed',retangulo);$('mapa').classList.toggle('ret',retangulo);
+  for(const h of [mapa.dragging,mapa.touchZoom,mapa.doubleClickZoom])retangulo?h.disable():h.enable();
+};
+const ponto=ev=>mapa.containerPointToLatLng(L.point(ev.clientX-$('mapa').getBoundingClientRect().left,ev.clientY-$('mapa').getBoundingClientRect().top));
+$('mapa').addEventListener('pointerdown',ev=>{
+  if(!retangulo||!ev.isPrimary)return;
+  ev.preventDefault();$('mapa').setPointerCapture(ev.pointerId);
+  inicio=ponto(ev);caixaSel=L.rectangle([inicio,inicio],{color:'#00e5ff',weight:1,dashArray:'4',interactive:false}).addTo(mapa);
+},true);
+$('mapa').addEventListener('pointermove',ev=>{if(inicio)caixaSel.setBounds([inicio,ponto(ev)])},true);
+$('mapa').addEventListener('pointerup',ev=>{
+  if(!inicio)return;
+  const b=L.latLngBounds(inicio,ponto(ev));inicio=null;caixaSel.remove();
+  visiveis.forEach(([e,c])=>{if(b.contains(c.getBounds?c.getBounds():c.getLatLng()))alternar(e,c,true)});
+  botoes();
+},true);
 $('arq').onchange=async ev=>{
   const f=ev.target.files[0];if(!f)return;
   const buf=await f.arrayBuffer();
@@ -183,7 +230,7 @@ $('arq').onchange=async ev=>{
   if(t.startsWith('AC10')||t.startsWith('AutoCAD Binary')){$('info').textContent='Este não é um DXF em texto. No AutoCAD, salve como DXF (ASCII).';return}
   const ver=(t.match(/\$ACADVER\s+1\s+AC(\d+)/)||[])[1];
   if(+ver<1021)t=new TextDecoder('windows-1252').decode(buf);
-  const ocultas=ler(t);
+  const ocultas=ler(t);sel.clear();historico=[];
   $('camadas').textContent='';
   for(const c of [...new Set(ents.map(e=>e.camada))].sort()){
     const l=document.createElement('label'),i=document.createElement('input');
