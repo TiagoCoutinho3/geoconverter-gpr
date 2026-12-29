@@ -25,7 +25,10 @@ button:disabled{opacity:.4}
 #mapa{height:380px;border:1px solid var(--ln)}
 #mapa.ret{touch-action:none;cursor:crosshair}
 .ferr{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.ferr button{flex:1 1 30%;padding:10px 6px}
-#bRet[aria-pressed=true]{background:#3b6fc4}
+#bRet[aria-pressed=true],#bRot[aria-pressed=true]{background:#3b6fc4}
+.leaflet-tooltip.rot{background:rgba(25,61,119,.7);color:#fff;border:0;border-radius:3px;box-shadow:none;padding:1px 4px;font-size:10px;line-height:1.2;text-align:center}
+.leaflet-tooltip.rot::before{display:none}
+#mapa.semrot .rot{display:none}
 </style>
 </head>
 <body>
@@ -45,7 +48,7 @@ button:disabled{opacity:.4}
 <section><b>Camadas</b><div id="camadas">Escolha um arquivo.</div></section>
 <p id="info" role="status"></p>
 <div class="abas"><button id="aPol" aria-pressed="true">Polígonos e áreas</button><button id="aTudo" aria-pressed="false">Completa</button></div>
-<div class="ferr"><button id="bRet" aria-pressed="false">Selecionar por retângulo</button><button id="bLimpar" disabled>Limpar seleção</button></div>
+<div class="ferr"><button id="bRet" aria-pressed="false">Selecionar por retângulo</button><button id="bLimpar" disabled>Limpar seleção</button><button id="bRot" aria-pressed="false">Ocultar áreas</button></div>
 <div id="mapa"></div>
 <div class="ferr"><button id="bApagar" disabled>Apagar selecionados</button><button id="bDesfazer" disabled>Desfazer</button><button id="bRestaurar" disabled>Restaurar tudo</button></div>
 <div id="areas"></div>
@@ -158,7 +161,7 @@ function desenhar(zoom){
       let forma;
       if(ativo){
         forma=L.polygon(e.pts.map(ll),{color:'#ffd400',weight:2}).addTo(grupo);marcar(e,forma);
-        if(modo==='pol')forma.bindTooltip(e.texto+'<br>'+m2(e.area),{permanent:fixo,direction:'center'});
+        if(modo==='pol')forma.bindTooltip(e.texto+'<br>'+m2(e.area),{permanent:fixo,direction:'center',className:'rot'});
       }
       if(modo!=='pol')return;
       const linha=document.createElement('div'),ck=document.createElement('input'),bt=document.createElement('button'),n=document.createElement('span'),v=document.createElement('span');
@@ -204,6 +207,7 @@ $('bApagar').onclick=()=>{
 };
 $('bDesfazer').onclick=()=>{(historico.pop()||[]).forEach(e=>e.apagada=false);desenhar()};
 $('bRestaurar').onclick=()=>{ents.forEach(e=>e.apagada=false);historico=[];desenhar()};
+$('bRot').onclick=()=>{const o=$('mapa').classList.toggle('semrot');$('bRot').setAttribute('aria-pressed',o);$('bRot').textContent=o?'Mostrar áreas':'Ocultar áreas'};
 $('bLimpar').onclick=()=>{visiveis.forEach(([e,c])=>alternar(e,c,false));sel.clear();botoes()};
 let retangulo=false,inicio=null,caixaSel=null;
 $('bRet').onclick=()=>{
