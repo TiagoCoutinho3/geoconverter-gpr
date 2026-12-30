@@ -1,6 +1,19 @@
 # geoconverter-gpr
 
-Central de geoprocessamento do Grupo Porto Real. Hoje converte DXF em Shapefile no navegador, com mapa, quadro de áreas e edição da seleção.
+Central de geoprocessamento do Grupo Porto Real. Tudo roda no navegador.
+
+- **Conversor de formatos** (`conversor.html`): DXF, SHP, KML, KMZ e GeoJSON entre si. DWG ainda não é suportado.
+- **DXF para Shapefile** (`dxf-shp.html`): conversão com quadro de áreas, seleção e exclusão de partes do desenho.
+- **Memorial descritivo** (`memorial.html`): rascunho com vértices UTM, azimutes, distâncias, área, perímetro e confrontantes, em .docx e .csv.
+
+## Organização
+
+- `src/app/`: interface de cada página.
+- `src/engine/`: motor independente da interface. O modelo de troca é um GeoJSON `FeatureCollection` em WGS84 (`core/feature.js`).
+  - `readers/`: leitura de DXF, SHP, KML/KMZ e GeoJSON (`readers/index.js` escolhe pelo nome do arquivo).
+  - `exporters/` e `converters/`: gravação em cada formato.
+  - `identification/lot.js`: identificação preliminar de lotes (polígono + texto interno). Pode ser substituída por uma versão mais completa.
+  - `reports/memorial.js`: vértices, azimutes (norte da quadrícula), distâncias e confrontantes.
 
 ## Comandos
 

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conversor de formatos · Grupo Porto Real</title>
+</head>
+<body>
+<header><a href="/" title="Voltar à central"><img src="/logo.png" alt="Grupo Porto Real"></a><div><h1>Conversor de formatos</h1><p><a href="/" style="color:inherit">← Central de geoprocessamento</a></p></div></header>
+<section>
+  <label>Arquivo de entrada <small>(DXF, KML, KMZ, GeoJSON, ou Shapefile: o .zip ou os arquivos .shp, .dbf e .prj juntos)</small>
+    <input type="file" id="arq" multiple></label>
+  <label>Zona UTM (SIRGAS 2000) <select id="zona"></select></label>
+  <small>Usada para ler DXF e dados em UTM sem .prj, e para gerar Shapefile e DXF.</small>
+</section>
+<p id="info" role="status">Escolha um arquivo.</p>
+<div id="avisos"></div>
+<div id="mapa" class="mapa"></div>
+<section>
+  <label>Converter para <select id="saida"></select></label>
+  <button id="baixar" disabled>Converter e baixar</button>
+</section>
+<script type="module" src="/src/app/conversor.js"></script>
+</body>
+</html>

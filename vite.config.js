@@ -1,0 +1,14 @@
+import {defineConfig} from 'vite';
+
+export default defineConfig({
+  build:{
+    rolldownOptions:{
+      input:{
+        central:'index.html',
+        conversor:'conversor.html',
+        'dxf-shp':'dxf-shp.html',
+        memorial:'memorial.html',
+      },
+    },
+  },
+});

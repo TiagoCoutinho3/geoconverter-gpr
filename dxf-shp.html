@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DXF para Shapefile · Grupo Porto Real</title>
+</head>
+<body>
+<header><a href="/" title="Voltar à central"><img src="/logo.png" alt="Grupo Porto Real"></a><div><h1>DXF para Shapefile</h1><p><a href="/" style="color:inherit">← Central de geoprocessamento</a></p></div></header>
+<section>
+  <label>Arquivo DXF (texto) <input type="file" id="arq" accept=".dxf"></label>
+  <label>Sistema de coordenadas do desenho
+    <select id="zona">
+      <option value="23">SIRGAS 2000 / UTM 23S (31983)</option>
+      <option value="22">SIRGAS 2000 / UTM 22S (31982)</option>
+      <option value="24">SIRGAS 2000 / UTM 24S (31984)</option>
+    </select></label>
+  <label><input type="checkbox" id="poli" checked> Gerar polígonos das polilinhas fechadas</label>
+  <label><input type="checkbox" id="txt" checked> Incluir textos (como pontos)</label>
+  <label>Ignorar polígonos menores que <input type="number" id="min" value="1" min="0" step="1" style="width:6em"> m²</label>
+</section>
+<section><b>Camadas</b><div id="camadas">Escolha um arquivo.</div></section>
+<p id="info" role="status"></p>
+<div class="abas"><button id="aPol" aria-pressed="true">Polígonos e áreas</button><button id="aTudo" aria-pressed="false">Completa</button></div>
+<div class="ferr"><button id="bRet" aria-pressed="false">Selecionar por retângulo</button><button id="bLimpar" disabled>Limpar seleção</button><button id="bRot" aria-pressed="false">Ocultar áreas</button></div>
+<div id="mapa"></div>
+<div class="ferr"><button id="bApagar" disabled>Apagar selecionados</button><button id="bDesfazer" disabled>Desfazer</button><button id="bRestaurar" disabled>Restaurar tudo</button></div>
+<div id="areas"></div>
+<p><label>Conteúdo do .shp <select id="qual"><option value="poligonos,5">Polígonos</option><option value="linhas,3">Linhas</option><option value="textos,1">Textos (pontos)</option></select></label>
+<button id="soShp" disabled>Baixar só o .shp</button></p>
+<p><button id="baixar" disabled>Baixar .zip (completo)</button></p>
+<script type="module" src="/src/app/dxf-shp.js"></script>
+</body>
+</html>

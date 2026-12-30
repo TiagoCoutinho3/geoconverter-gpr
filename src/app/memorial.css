@@ -1,0 +1,8 @@
+h2{font-size:1.15rem;margin:0 0 8px;color:var(--ac)}
+.tabela{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{border:1px solid var(--ln);padding:4px 6px;text-align:left;white-space:nowrap}
+th{background:var(--ac);color:#fff}
+td.nenhum{color:#a33}
+td.logradouro{font-style:italic}
+.vertice{background:#193d77;color:#fff;font:bold 11px system-ui;padding:1px 4px;border-radius:3px;white-space:nowrap;transform:translate(-50%,-50%)}

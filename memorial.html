@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memorial descritivo · Grupo Porto Real</title>
+</head>
+<body>
+<header><a href="/" title="Voltar à central"><img src="/logo.png" alt="Grupo Porto Real"></a><div><h1>Memorial descritivo</h1><p><a href="/" style="color:inherit">← Central de geoprocessamento</a></p></div></header>
+<section>
+  <label>Arquivo do loteamento <small>(DXF, KML, KMZ, GeoJSON ou Shapefile)</small>
+    <input type="file" id="arq" multiple></label>
+  <label>Zona UTM (SIRGAS 2000) <select id="zona"></select></label>
+  <label>Ignorar polígonos menores que <input type="number" id="min" value="1" min="0" step="1" style="width:6em"> m²</label>
+</section>
+<p id="info" role="status">Escolha um arquivo. Os lotes são os polígonos fechados, nomeados pelo texto escrito dentro deles; os logradouros são os textos de rua fora dos lotes.</p>
+<div id="avisos"></div>
+<div id="mapa" class="mapa"></div>
+<section>
+  <label>Lote <select id="lote" disabled></select></label>
+  <div class="ferr"><button id="bDocx" disabled>Baixar este (.docx)</button><button id="bTodos" disabled>Baixar todos (.docx)</button><button id="bCsv" disabled>Baixar vértices (.csv)</button></div>
+</section>
+<div id="memorial"></div>
+<script type="module" src="/src/app/memorial.js"></script>
+</body>
+</html>
