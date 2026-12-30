@@ -10,14 +10,32 @@
 <section>
   <label>Arquivo de entrada <small>(DXF, KML, KMZ, GeoJSON, ou Shapefile: o .zip ou os arquivos .shp, .dbf e .prj juntos)</small>
     <input type="file" id="arq" multiple></label>
+  <label>Converter para <select id="saida"></select></label>
   <label>Zona UTM (SIRGAS 2000) <select id="zona"></select></label>
   <small>Usada para ler DXF e dados em UTM sem .prj, e para gerar Shapefile e DXF.</small>
 </section>
+<div id="opcoes-dxf" style="display:none">
+  <label><input type="checkbox" id="gerarCotas"> Gerar cotas (dimensões) no DXF</label>
+</div>
+<div id="editor-cad" style="display:none">
+  <div class="ferr">
+    <button id="bRet" aria-pressed="false">Selecionar por retângulo</button>
+    <button id="bLinha" aria-pressed="false">Desenhar linha</button>
+    <button id="bTexto" aria-pressed="false">Adicionar texto</button>
+    <button id="bLimpar" disabled>Limpar seleção</button>
+    <button id="bApagar" disabled>Apagar selecionados</button>
+    <button id="bDesfazer" disabled>Desfazer</button>
+  </div>
+  <div id="painel-texto" style="display:none;margin:8px 0">
+    <label>Texto <input type="text" id="novoTexto" placeholder="Digite o texto"></label>
+    <button id="bConfirmarTexto">Confirmar</button>
+    <button id="bCancelarTexto">Cancelar</button>
+  </div>
+</div>
 <p id="info" role="status">Escolha um arquivo.</p>
 <div id="avisos"></div>
 <div id="mapa" class="mapa"></div>
 <section>
-  <label>Converter para <select id="saida"></select></label>
   <button id="baixar" disabled>Converter e baixar</button>
 </section>
 <script type="module" src="/src/app/conversor.js"></script>

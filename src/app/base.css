@@ -13,6 +13,8 @@ header p{margin:4px 0 0;font-size:.9rem;opacity:.85}
 a{color:var(--ac)}
 .ferr{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.ferr button{flex:1 1 30%;padding:10px 6px}
 .mapa{height:380px;border:1px solid var(--ln)}
+#mapa.ret{touch-action:none;cursor:crosshair}
+#bRet[aria-pressed=true]{background:#3b6fc4}
 .aviso{background:#fff7d6;border-left:4px solid #c99a00;padding:8px 12px}
 @media(max-width:420px){header img{height:64px}h1{font-size:1.25rem}}
 .cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:16px 0}
