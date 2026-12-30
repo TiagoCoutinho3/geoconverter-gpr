@@ -14,13 +14,13 @@ export const FORMATOS_SAIDA={
 };
 
 // FeatureCollection WGS84 -> {dados, nome, mime}
-export async function converter(fc,formato,{zona,nome='convertido',gerarCotas=false}={}){
+export async function converter(fc,formato,{zona,nome='convertido',gerarCotas=false,gerarVertices=false,gerarArea=false}={}){
   const f=FORMATOS_SAIDA[formato];
   if(!f)throw new Error('Formato de saída desconhecido: '+formato);
   const dados=formato==='geojson'?geojson(fc)
     :formato==='kml'?kml(fc,nome)
     :formato==='kmz'?await kmz(fc,nome)
     :formato==='shp'?await shpZip(fc,zona)
-    :dxf(mapearColecao(fc,geoParaUtm(zona)),{gerarCotas});
+    :dxf(mapearColecao(fc,geoParaUtm(zona)),{gerarCotas,gerarVertices,gerarArea});
   return{dados,nome:`${nome}.${f.ext}`,mime:f.mime};
 }

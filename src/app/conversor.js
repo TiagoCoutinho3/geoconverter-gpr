@@ -260,8 +260,10 @@ $('baixar').onclick=async()=>{
   try{
     const fc=todosFeatures(atual.fc);
     const opcoes={zona:+$('zona').value,nome:nomeBase($('arq'))};
-    if($('saida').value==='dxf'&&$('gerarCotas').checked){
-      opcoes.gerarCotas=true;
+    if($('saida').value==='dxf'){
+      if($('gerarCotas').checked)opcoes.gerarCotas=true;
+      if($('gerarVertices').checked)opcoes.gerarVertices=true;
+      if($('gerarArea').checked)opcoes.gerarArea=true;
     }
     const r=await converter(fc,$('saida').value,opcoes);
     salvar(new Blob([r.dados],{type:r.mime}),r.nome);
