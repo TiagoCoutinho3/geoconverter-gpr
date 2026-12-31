@@ -36,26 +36,25 @@ export function criarMapa(id,modo='satelite',comControles=true){
     const controleLocalizacao=L.control({position:'topleft'});
     controleLocalizacao.onAdd=()=>{
       const div=L.DomUtil.create('div','localizacao-controle');
-      const botao=L.DomUtil.create('button','',div);
+      const botao=L.DomUtil.create('button','mapa-botao-icone',div);
       botao.type='button';
-      botao.textContent='Minha localização';
+      botao.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>';
       botao.setAttribute('aria-label','Ir para minha localização');
+      botao.title='Ir para minha localização';
       botao.onclick=()=>{
         botao.disabled=true;
-        botao.textContent='Localizando…';
+        botao.title='Obtendo sua localização…';
         mapa.once('locationfound',()=>{
           botao.disabled=false;
-          botao.textContent='Minha localização';
+          botao.title='Ir para minha localização';
         });
         mapa.once('locationerror',e=>{
           botao.disabled=false;
-          botao.textContent='Minha localização';
           botao.title=`Não foi possível obter sua localização: ${e.message}`;
           console.error('Erro ao obter localização:',e.message);
         });
         mapa.locate({setView:true,maxZoom:16});
       };
-      botao.style.cssText='background:#fff;border:2px solid #c3cee0;border-radius:4px;padding:6px;cursor:pointer';
       L.DomEvent.disableClickPropagation(div);
       return div;
     };
@@ -64,58 +63,90 @@ export function criarMapa(id,modo='satelite',comControles=true){
     const controleBusca=L.control({position:'topleft'});
     controleBusca.onAdd=()=>{
       const div=L.DomUtil.create('div','busca-controle');
-      div.style.cssText='background:#fff;border:2px solid #c3cee0;border-radius:4px;padding:4px;margin-top:8px';
-      const linha=L.DomUtil.create('div','',div);
+      const botao=L.DomUtil.create('button','mapa-botao-icone',div);
+      botao.type='button';
+      botao.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>';
+      botao.setAttribute('aria-label','Abrir busca de endereço');
+      botao.setAttribute('aria-expanded','false');
+      botao.setAttribute('aria-controls','mapa-busca-painel');
+      botao.title='Buscar endereço';
+      const painel=L.DomUtil.create('div','mapa-busca-painel',div);
+      painel.id='mapa-busca-painel';
+      painel.hidden=true;
+      const linha=L.DomUtil.create('div','mapa-busca-linha',painel);
       const input=L.DomUtil.create('input','',linha);
       input.type='search';
       input.placeholder='Buscar endereço...';
       input.setAttribute('aria-label','Buscar endereço');
-      input.style.cssText='width:200px;padding:4px;font-size:14px';
-      const botao=L.DomUtil.create('button','',linha);
-      botao.type='button';
-      botao.innerHTML='🔍';
-      botao.setAttribute('aria-label','Buscar endereço');
-      botao.style.cssText='padding:4px 8px;margin-left:4px;font-size:16px;background:none;border:none;cursor:pointer';
-      const resultados=L.DomUtil.create('div','',div);
-      resultados.style.cssText='display:none;max-height:200px;overflow:auto;margin-top:4px';
+      const botaoBuscar=L.DomUtil.create('button','mapa-busca-enviar',linha);
+      botaoBuscar.type='button';
+      botaoBuscar.textContent='Buscar';
+      const resultados=L.DomUtil.create('div','mapa-busca-resultados',painel);
+      resultados.hidden=true;
+      resultados.setAttribute('role','status');
       let marcadorBusca=null;
+      const fecharBusca=()=>{
+        painel.hidden=true;
+        botao.setAttribute('aria-expanded','false');
+        botao.setAttribute('aria-label','Abrir busca de endereço');
+        botao.title='Buscar endereço';
+      };
       const buscarNoMapa=async()=>{
         const query=input.value.trim();
         if(!query)return;
-        botao.disabled=true;
-        botao.innerHTML='⏳';
+        botaoBuscar.disabled=true;
+        botaoBuscar.textContent='Buscando…';
         resultados.replaceChildren();
-        resultados.style.display='block';
+        resultados.setAttribute('role','status');
+        resultados.removeAttribute('aria-label');
+        resultados.hidden=false;
+        resultados.textContent='Buscando endereços…';
         try{
           const encontrados=await buscar(query);
+          resultados.replaceChildren();
           if(!encontrados.length){
             resultados.textContent='Nenhum resultado encontrado.';
             return;
           }
+          resultados.setAttribute('role','region');
+          resultados.setAttribute('aria-label','Resultados da busca');
           encontrados.forEach(r=>{
-            const item=L.DomUtil.create('button','',resultados);
+            const item=L.DomUtil.create('button','mapa-busca-item',resultados);
             item.type='button';
             item.textContent=r.titulo;
-            item.style.cssText='display:block;width:100%;text-align:left;padding:8px;margin:2px 0;background:#fff;border:1px solid #c3cee0;cursor:pointer;font-size:14px;color:#333;line-height:1.4';
-            item.onmouseover=()=>{item.style.background='#f0f0f0'};
-            item.onmouseout=()=>{item.style.background='#fff'};
             item.onclick=()=>{
               if(marcadorBusca)marcadorBusca.remove();
               marcadorBusca=irPara(mapa,r.lat,r.lng);
-              resultados.style.display='none';
               input.value='';
+              resultados.hidden=true;
+              fecharBusca();
             };
           });
         }catch(e){
+          resultados.setAttribute('role','status');
           resultados.textContent='Erro na busca de endereço. Tente novamente.';
           console.error('Erro na busca:',e);
         }finally{
-          botao.disabled=false;
-          botao.innerHTML='🔍';
+          botaoBuscar.disabled=false;
+          botaoBuscar.textContent='Buscar';
         }
       };
-      botao.onclick=buscarNoMapa;
-      input.onkeydown=e=>{if(e.key==='Enter')buscarNoMapa()};
+      botao.onclick=()=>{
+        if(!painel.hidden){
+          fecharBusca();
+          return;
+        }
+        painel.hidden=false;
+        botao.setAttribute('aria-expanded','true');
+        botao.setAttribute('aria-label','Fechar busca de endereço');
+        botao.title='Fechar busca';
+        input.focus();
+      };
+      botaoBuscar.onclick=buscarNoMapa;
+      input.onkeydown=e=>{
+        if(e.key==='Enter')buscarNoMapa();
+        if(e.key==='Escape')fecharBusca();
+      };
       L.DomEvent.disableClickPropagation(div);
       L.DomEvent.disableScrollPropagation(div);
       return div;
