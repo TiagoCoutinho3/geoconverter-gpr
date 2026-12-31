@@ -179,18 +179,6 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null){
     <div><b>${e.domiciliosVagos!=null?num(e.domiciliosVagos):'—'}</b><span>domicílios vagos</span></div>
     <div><b>${e.domiciliosOcasional!=null?num(e.domiciliosOcasional):'—'}</b><span>domicílios de uso ocasional</span></div>
   </div>
-  
-  <h3 style="margin-top:16px">Atividade Econômica e Construção</h3>
-  <div class="indicadores">
-    <div><b>${num(e.edificacoesConstrucao,0)}</b><span>edificações em construção</span></div>
-    <div><b>${num(e.edificacoesReforma,0)}</b><span>edificações em reforma</span></div>
-    <div><b>${num(e.estabelecimentosEnsino,0)}</b><span>estabelecimentos de ensino</span></div>
-    <div><b>${num(e.estabelecimentosSaude,0)}</b><span>estabelecimentos de saúde</span></div>
-    <div><b>${num(e.estabelecimentosOutras,0)}</b><span>estabelecimentos de outras finalidades</span></div>
-    <div><b>${num(e.estabelecimentosReligiosos,0)}</b><span>estabelecimentos religiosos</span></div>
-    <div><b>${num(e.estabelecimentosAgropecuarios,0)}</b><span>estabelecimentos agropecuários</span></div>
-    <div><b>${num(e.indiceAtividade,1)}</b><span>índice de atividade (estabelecimentos/km²)</span></div>
-  </div>
   <div class="legenda">${FAIXAS.map(([,c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('')}<span><i style="background:#999"></i>sem dado</span></div>
   <div class="ferr"><button id="bCsv">Baixar planilha (.csv)</button></div>
   <p class="aviso">Estimativa: cada setor cortado pelo raio entra na proporção da área dele que fica dentro do raio, como se a população fosse espalhada por igual no setor. ${e.setoresSemRenda?`${e.setoresSemRenda} setores não têm renda divulgada pelo IBGE (sigilo) e ficaram fora da média de renda. `:''}Os limites são do Censo 2022 (IBGE) e não substituem os limites oficiais do município, o zoneamento nem o levantamento topográfico.</p>
@@ -208,11 +196,7 @@ function baixarCsv(r,loc,contextoSocioeconomico=null,custoConstrucao=null){
     ['Domicílios particulares ocupados',n(r.entorno.domiciliosOcupados,0)],['Densidade (hab/km²)',n(r.entorno.densidade,1)],['Renda média do responsável (R$)',n(r.entorno.rendaMedia)],[],
     ['Viabilidade Imobiliária'],['Taxa de vacância (%)',n(r.entorno.taxaVacancia,1)],['Média de moradores por domicílio',n(r.entorno.mediaMoradores,2)],
     ['Domicílios particulares permanentes (%)',n(r.entorno.proporcaoPermanentes,1)],['Domicílios particulares improvisados (%)',n(r.entorno.proporcaoImprovisados,1)],
-    ['Domicílios vagos',n(r.entorno.domiciliosVagos,0)],['Domicílios de uso ocasional',n(r.entorno.domiciliosOcasional,0)],[],
-    ['Atividade Econômica e Construção'],['Edificações em construção',n(r.entorno.edificacoesConstrucao,0)],['Edificações em reforma',n(r.entorno.edificacoesReforma,0)],
-    ['Estabelecimentos de ensino',n(r.entorno.estabelecimentosEnsino,0)],['Estabelecimentos de saúde',n(r.entorno.estabelecimentosSaude,0)],
-    ['Estabelecimentos de outras finalidades',n(r.entorno.estabelecimentosOutras,0)],['Estabelecimentos religiosos',n(r.entorno.estabelecimentosReligiosos,0)],
-    ['Estabelecimentos agropecuários',n(r.entorno.estabelecimentosAgropecuarios,0)],['Índice de atividade (estab/km²)',n(r.entorno.indiceAtividade,1)],[]];
+    ['Domicílios vagos',n(r.entorno.domiciliosVagos,0)],['Domicílios de uso ocasional',n(r.entorno.domiciliosOcasional,0)],[]];
   
   // Adicionar dados socioeconômicos se disponíveis
   if(contextoSocioeconomico){
