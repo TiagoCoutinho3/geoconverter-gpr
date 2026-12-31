@@ -44,7 +44,10 @@ export function criarMapa(id,modo='satelite',comControles=true){
 export function mudarFundo(mapa,tipo){
   if(!mapa.camadas)return;
   const camadas=mapa.camadas;
-  Object.values(camadas).forEach(c=>mapa.removeLayer(c));
+  // Remover apenas tile layers (camadas de fundo)
+  Object.values(camadas).forEach(c=>{
+    if(mapa.hasLayer(c))mapa.removeLayer(c);
+  });
   if(tipo==='cad'){
     camadas.cad.addTo(mapa);
     mapa.getContainer().style.backgroundColor='#ffffff';
