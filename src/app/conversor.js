@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './base.css';
-import {criarMapa,salvar,mudarFundo} from './mapa.js';
+import {criarMapa,salvar} from './mapa.js';
 import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase,desenharColecao} from './comum.js';
 import {converter,FORMATOS_SAIDA} from '../engine/converters/index.js';
 import {feicoesSimples,primeiraCoord} from '../engine/core/feature.js';
@@ -16,7 +16,7 @@ $('saida').innerHTML=Object.entries(FORMATOS_SAIDA).map(([k,f])=>`<option value=
 
 function criarMapaComModo(modo){
   if(mapa){mapa.remove()}
-  mapa=criarMapa('mapa',modo,true);
+  mapa=criarMapa('mapa','satelite',true);
   grupo=L.layerGroup().addTo(mapa);
 }
 
@@ -25,14 +25,6 @@ function atualizarInterface(){
   const eDXF=saida==='dxf';
   $('opcoes-dxf').style.display=eDXF?'block':'none';
   $('editor-cad').style.display=eDXF?'block':'none';
-  if(mapa){
-    const novoModo=eDXF?'cad':'satelite';
-    const container=$('mapa');
-    const atualModo=container.style.backgroundColor==='rgb(255, 255, 255)'?'cad':'satelite';
-    if(novoModo!==atualModo){
-      mudarFundo(mapa,novoModo);
-    }
-  }
 }
 
 $('saida').onchange=atualizarInterface;
