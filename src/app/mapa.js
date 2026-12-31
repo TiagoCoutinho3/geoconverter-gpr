@@ -73,8 +73,9 @@ export function criarMapa(id,modo='satelite',comControles=true){
       input.style.cssText='width:200px;padding:4px;font-size:14px';
       const botao=L.DomUtil.create('button','',linha);
       botao.type='button';
-      botao.textContent='Buscar';
-      botao.style.cssText='padding:4px 8px;margin-left:4px;font-size:14px';
+      botao.innerHTML='🔍';
+      botao.setAttribute('aria-label','Buscar endereço');
+      botao.style.cssText='padding:4px 8px;margin-left:4px;font-size:16px;background:none;border:none;cursor:pointer';
       const resultados=L.DomUtil.create('div','',div);
       resultados.style.cssText='display:none;max-height:200px;overflow:auto;margin-top:4px';
       let marcadorBusca=null;
@@ -82,7 +83,7 @@ export function criarMapa(id,modo='satelite',comControles=true){
         const query=input.value.trim();
         if(!query)return;
         botao.disabled=true;
-        botao.textContent='Buscando…';
+        botao.innerHTML='⏳';
         resultados.replaceChildren();
         resultados.style.display='block';
         try{
@@ -95,7 +96,9 @@ export function criarMapa(id,modo='satelite',comControles=true){
             const item=L.DomUtil.create('button','',resultados);
             item.type='button';
             item.textContent=r.titulo;
-            item.style.cssText='display:block;width:100%;text-align:left;padding:8px;margin:2px 0;background:#fff;border:1px solid #c3cee0;cursor:pointer;font-size:14px';
+            item.style.cssText='display:block;width:100%;text-align:left;padding:8px;margin:2px 0;background:#fff;border:1px solid #c3cee0;cursor:pointer;font-size:14px;color:#333;line-height:1.4';
+            item.onmouseover=()=>{item.style.background='#f0f0f0'};
+            item.onmouseout=()=>{item.style.background='#fff'};
             item.onclick=()=>{
               if(marcadorBusca)marcadorBusca.remove();
               marcadorBusca=irPara(mapa,r.lat,r.lng);
@@ -108,7 +111,7 @@ export function criarMapa(id,modo='satelite',comControles=true){
           console.error('Erro na busca:',e);
         }finally{
           botao.disabled=false;
-          botao.textContent='Buscar';
+          botao.innerHTML='🔍';
         }
       };
       botao.onclick=buscarNoMapa;
