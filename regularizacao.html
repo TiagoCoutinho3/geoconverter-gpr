@@ -12,8 +12,10 @@
     <input type="file" id="arq" multiple></label>
   <label>Zona UTM do arquivo <small>(só para DXF ou SHP sem .prj)</small> <select id="zona"></select></label>
   <p><small>Ou toque no mapa para buscar imóveis ao redor de um ponto.</small></p>
-  <label>Raio da busca (ponto) <select id="raio">
-    <option value="25">25 m</option><option value="50" selected>50 m</option><option value="100">100 m</option><option value="250">250 m</option>
+  <label>Distância da busca <small>(do clique ou da divisa do polígono)</small> <select id="raio">
+    <option value="2">2 m (só confrontantes)</option><option value="50">50 m</option><option value="100">100 m</option>
+    <option value="250">250 m</option><option value="500">500 m</option><option value="1000">1 km</option>
+    <option value="2500">2,5 km</option><option value="5000" selected>5 km (recomendado)</option>
   </select></label>
   <button id="bBuscar" disabled>Buscar imóveis</button>
 </section>

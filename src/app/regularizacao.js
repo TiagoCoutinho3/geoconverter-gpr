@@ -97,7 +97,10 @@ async function buscar(){
     mostrarAvisos($('avisos'),r.avisos);
     desenharResultados();
     const total=r.sigef.length+r.car.length;
-    $('info').textContent=total?`${total} imóvel(is) encontrado(s): ${r.sigef.length} SIGEF, ${r.car.length} CAR.`:'Nenhum imóvel encontrado na região.';
+    if(total)$('info').textContent=`${total} imóvel(is) encontrado(s): ${r.sigef.length} SIGEF, ${r.car.length} CAR.`;
+    else if(r.avisos.length===2)$('info').textContent='Não foi possível consultar SIGEF/INCRA nem CAR/SICAR. Veja os avisos das fontes.';
+    else if(r.avisos.length)$('info').textContent='Nenhum imóvel encontrado nas fontes disponíveis dentro da distância escolhida. Veja o aviso da fonte indisponível.';
+    else $('info').textContent='Nenhum imóvel encontrado nas fontes consultadas. Isso não confirma ausência de imóveis na região.';
     renderTabela();
   }catch(e){$('info').textContent='Erro: '+e.message}
   $('bBuscar').disabled=false;

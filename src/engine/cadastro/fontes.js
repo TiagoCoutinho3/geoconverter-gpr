@@ -10,6 +10,7 @@ export const WFS_SIGEF='https://geoportal.incra.gov.br/geoserver/wfs';
 export const WFS_CAR='https://geoserver.car.gov.br/geoserver/sicar/wfs';
 export const CAMADA_SIGEF='geonode:sigef_geo';
 export const camadaCar=uf=>`sicar:sicar_imoveis_${String(uf).toLowerCase()}`;
+const TOLERANCIA_CONFRONTANTE=2;
 
 const UF_SIGLA={11:'ro',12:'ac',13:'am',14:'rr',15:'pa',16:'ap',17:'to',21:'ma',22:'pi',23:'ce',24:'rn',25:'pb',26:'pe',27:'al',28:'se',29:'ba',31:'mg',32:'es',33:'rj',35:'sp',41:'pr',42:'sc',43:'rs',50:'ms',51:'mt',52:'go',53:'df'};
 
@@ -23,7 +24,7 @@ function centroideGeo(g){
 }
 
 // Polígono de busca em UTM: o próprio polígono ou um círculo de `raio` m ao redor do ponto.
-function alvoUtm(geometria,raio=50){
+function alvoUtm(geometria,raio=5000){
   const c=centroideGeo(geometria);
   if(!c)throw new Error('geometria vazia');
   const zona=zonaDaLongitude(c[0]),u=geoParaUtm(zona);
@@ -42,42 +43,82 @@ const caixaGeo=mp=>{
   return[x0,y0,x1,y1];
 };
 
-// Interseção real (não só bbox) entre o alvo e a geometria da feature, em UTM.
-function intersecta(alvo,geom){
+function bboxWgs84(alvo,expansao=0){
+  const [x0,y0,x1,y1]=caixaGeo(alvo.mp);
+  const inv=utmParaGeo(alvo.zona);
+  const [w0,s0]=inv([x0-expansao,y0-expansao]),[w1,n1]=inv([x1+expansao,y1+expansao]);
+  return[w0,s0,w1,n1].map(v=>+v.toFixed(7));
+}
+
+const distanciaPontoSegmento2=(p,a,b)=>{
+  const dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy;
+  const t=len?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/len)):0;
+  return(p[0]-a[0]-t*dx)**2+(p[1]-a[1]-t*dy)**2;
+};
+
+function limitesProximos(a,b,tolerancia){
+  const caixaA=caixaGeo(a),caixaB=caixaGeo(b);
+  const dx=Math.max(0,caixaA[0]-caixaB[2],caixaB[0]-caixaA[2]);
+  const dy=Math.max(0,caixaA[1]-caixaB[3],caixaB[1]-caixaA[3]);
+  const limite2=tolerancia*tolerancia;
+  if(dx*dx+dy*dy>limite2)return false;
+  const segmentos=mp=>mp.flatMap(pol=>pol.flatMap(ring=>{
+    const out=[];
+    for(let i=1;i<ring.length;i++){
+      const a=ring[i-1],b=ring[i];
+      out.push({a,b,x0:Math.min(a[0],b[0]),y0:Math.min(a[1],b[1]),x1:Math.max(a[0],b[0]),y1:Math.max(a[1],b[1])});
+    }
+    return out;
+  }));
+  const segmentosA=segmentos(a),segmentosB=segmentos(b);
+  for(const sa of segmentosA)for(const sb of segmentosB){
+    const sx=Math.max(0,sa.x0-sb.x1,sb.x0-sa.x1),sy=Math.max(0,sa.y0-sb.y1,sb.y0-sa.y1);
+    if(sx*sx+sy*sy>limite2)continue;
+    if(Math.min(
+      distanciaPontoSegmento2(sa.a,sb.a,sb.b),
+      distanciaPontoSegmento2(sa.b,sb.a,sb.b),
+      distanciaPontoSegmento2(sb.a,sa.a,sa.b),
+      distanciaPontoSegmento2(sb.b,sa.a,sa.b),
+    )<=limite2)return true;
+  }
+  return false;
+}
+
+// Inclui interseções e imóveis que encostam ou quase encostam na divisa.
+function intersecta(alvo,geom,tolerancia=0){
   const mp=multi(geom).map(p=>p.map(a=>a.map(alvo.u)));
   if(!mp.length)return false;
-  try{return areaMulti(polygonClipping.intersection(alvo.mp,mp))>0.5}catch{return false}
+  try{if(areaMulti(polygonClipping.intersection(alvo.mp,mp))>0.5)return true}catch{}
+  return tolerancia>0&&limitesProximos(alvo.mp,mp,tolerancia);
 }
 
 async function getJson(url){
-  const r=await fetch(url);
+  let r;
+  try{r=await fetch(url)}
+  catch(e){throw new Error(`falha de rede, CORS ou TLS em ${new URL(url).host}: ${e.message}`)}
   if(!r.ok)throw new Error(`WFS respondeu HTTP ${r.status}`);
   return r.json();
 }
 
 // Busca no SIGEF/INCRA. Retorna itens normalizados.
-export async function buscarSigef(geometria,{raio=50,maxFeatures=500}={}){
+export async function buscarSigef(geometria,{raio=5000,maxFeatures=500}={}){
   const alvo=alvoUtm(geometria,raio);
-  const [x0,y0,x1,y1]=caixaGeo(alvo.mp);
-  const inv=utmParaGeo(alvo.zona);
-  const [w0,s0]=inv([x0,y0]),[w1,n1]=inv([x1,y1]);
-  const url=urlWfsGetFeature({base:WFS_SIGEF,typeName:CAMADA_SIGEF,bbox:[w0,s0,w1,n1].map(v=>+v.toFixed(7)),maxFeatures});
+  const tolerancia=geometria.type==='Point'?0:Math.max(raio,TOLERANCIA_CONFRONTANTE);
+  const url=urlWfsGetFeature({base:WFS_SIGEF,typeName:CAMADA_SIGEF,bbox:bboxWgs84(alvo,tolerancia),maxFeatures});
   const fc=parsearWfsJson(await getJson(url));
-  return fc.features.filter(f=>intersecta(alvo,f.geometry)).map(normalizarSigef);
+  return fc.features.filter(f=>intersecta(alvo,f.geometry,tolerancia)).map(normalizarSigef);
 }
 
 // Busca no CAR/SICAR. `uf` = sigla ('RJ') ou id IBGE; se omitida, usa a do centroide via aproximacao por longitude.
 // Simplificacao: CAR exige camada por UF; derivamos a UF pelo municipioId mais proximo nao e possivel sem tabela.
 // Portanto o chamador (app) informa a UF; se nao souber, tenta a UF do ponto via tabela IBGE embutida simples por longitude.
-export async function buscarCar(geometria,{uf,raio=50,maxFeatures=500}={}){
+export async function buscarCar(geometria,{uf,raio=5000,maxFeatures=500}={}){
   if(!uf)throw new Error('UF necessária para consultar o CAR/SICAR');
   const alvo=alvoUtm(geometria,raio);
-  const [x0,y0,x1,y1]=caixaGeo(alvo.mp);
-  const inv=utmParaGeo(alvo.zona);
-  const [w0,s0]=inv([x0,y0]),[w1,n1]=inv([x1,y1]);
-  const url=urlWfsGetFeature({base:WFS_CAR,typeName:camadaCar(uf),bbox:[w0,s0,w1,n1].map(v=>+v.toFixed(7)),maxFeatures});
+  const tolerancia=geometria.type==='Point'?0:Math.max(raio,TOLERANCIA_CONFRONTANTE);
+  const url=urlWfsGetFeature({base:WFS_CAR,typeName:camadaCar(uf),bbox:bboxWgs84(alvo,tolerancia),maxFeatures});
   const fc=parsearWfsJson(await getJson(url));
-  return fc.features.filter(f=>intersecta(alvo,f.geometry)).map(normalizarCar);
+  return fc.features.filter(f=>intersecta(alvo,f.geometry,tolerancia)).map(normalizarCar);
 }
 
 // UF aproximada por longitude/latitude. Suficiente para escolher a camada CAR
@@ -109,7 +150,7 @@ export function ufAproximada(lon,lat){
 }
 // Orquestra SIGEF + CAR. Retorna {sigef:[], car:[], avisos:[]}.
 // `uf` opcional (sigla); se omitida, estima por ufAproximada do centroide.
-export async function buscarImoveis(geometria,{raio=50,uf,maxFeatures=500}={}){
+export async function buscarImoveis(geometria,{raio=5000,uf,maxFeatures=500}={}){
   const avisos=[],sigef=[],car=[];
   const c=centroideGeo(geometria);
   const ufFinal=(uf||ufAproximada(c[0],c[1])).toUpperCase();

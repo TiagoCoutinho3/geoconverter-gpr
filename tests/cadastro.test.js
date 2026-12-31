@@ -74,4 +74,22 @@ describe('buscarSigef (fetch mockado)',()=>{
     expect(r[0].codigo).toBe('RJ-3301709-X');
     expect(r[0].fonte).toBe('SIGEF/INCRA');
   });
+  it('inclui confrontantes a até 2 m da divisa e ignora os mais distantes',async()=>{
+    const geo={type:'Polygon',coordinates:[[[-44.10,-22.51],[-44.09,-22.51],[-44.09,-22.50],[-44.10,-22.50],[-44.10,-22.51]]]};
+    const vizinho={type:'Feature',properties:{codigo_imovel:'VIZINHO'},geometry:{type:'Polygon',coordinates:[[[-44.08999,-22.51],[-44.08,-22.51],[-44.08,-22.50],[-44.08999,-22.50],[-44.08999,-22.51]]]}};
+    const distante={type:'Feature',properties:{codigo_imovel:'DISTANTE'},geometry:{type:'Polygon',coordinates:[[[-44.0899,-22.51],[-44.08,-22.51],[-44.08,-22.50],[-44.0899,-22.50],[-44.0899,-22.51]]]}};
+    const fetchMock=vi.fn(async()=>({ok:true,json:async()=>({type:'FeatureCollection',features:[vizinho,distante]})}));
+    vi.stubGlobal('fetch',fetchMock);
+    const r=await buscarSigef(geo,{raio:2});
+    expect(r.map(i=>i.codigo)).toEqual(['VIZINHO']);
+    const bbox=new URL(fetchMock.mock.calls[0][0]).searchParams.get('BBOX').split(',').map(Number);
+    expect(bbox[2]).toBeGreaterThan(-44.09);
+  });
+  it('usa o raio escolhido como tolerância para vizinhos de polígonos',async()=>{
+    const geo={type:'Polygon',coordinates:[[[-44.10,-22.51],[-44.09,-22.51],[-44.09,-22.50],[-44.10,-22.50],[-44.10,-22.51]]]};
+    const feature={type:'Feature',properties:{codigo_imovel:'PROXIMO'},geometry:{type:'Polygon',coordinates:[[[-44.088,-22.51],[-44.08,-22.51],[-44.08,-22.50],[-44.088,-22.50],[-44.088,-22.51]]]}};
+    vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>({type:'FeatureCollection',features:[feature]})})));
+    expect(await buscarSigef(geo,{raio:250})).toHaveLength(1);
+    expect(await buscarSigef(geo,{raio:100})).toHaveLength(0);
+  });
 });
