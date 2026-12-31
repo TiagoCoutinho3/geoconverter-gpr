@@ -1,0 +1,77 @@
+import {describe,it,expect,vi,afterEach} from 'vitest';
+import {urlWfsGetFeature,parsearWfsJson,normalizarSigef,normalizarCar} from '../src/engine/cadastro/wfs.js';
+import {camadaCar,ufAproximada,buscarSigef} from '../src/engine/cadastro/fontes.js';
+
+describe('urlWfsGetFeature',()=>{
+  it('monta URL com typeName, BBOX e outputFormat json',()=>{
+    const u=urlWfsGetFeature({base:'https://x/wfs',typeName:'geonode:sigef_geo',bbox:[-45,-23,-44,-22],maxFeatures:100});
+    expect(u).toContain('service=WFS');
+    expect(u).toContain('typeName=geonode%3Asigef_geo');
+    expect(u).toContain('outputFormat=application%2Fjson');
+    expect(u).toContain('BBOX=-45%2C-23%2C-44%2C-22');
+    expect(u).toContain('maxFeatures=100');
+  });
+  it('inclui CQL_FILTER quando informado',()=>{
+    const u=urlWfsGetFeature({base:'https://x/wfs',typeName:'t',cqlFilter:"uf_id=33"});
+    expect(u).toContain('CQL_FILTER=uf_id%3D33');
+  });
+});
+
+describe('parsearWfsJson',()=>{
+  it('aceita FeatureCollection, Feature solta e lista',()=>{
+    const f={type:'Feature',geometry:null,properties:{}};
+    expect(parsearWfsJson({type:'FeatureCollection',features:[f]}).features).toHaveLength(1);
+    expect(parsearWfsJson(f).features).toHaveLength(1);
+    expect(parsearWfsJson({features:[f,f]}).features).toHaveLength(2);
+    expect(parsearWfsJson(null).features).toHaveLength(0);
+  });
+});
+
+describe('normalização',()=>{
+  it('normalizarSigef mapeia matrícula, CNS e área',()=>{
+    const i=normalizarSigef({properties:{codigo_imovel:'SP-3550308-ABC',registro_matricula:'12345',registro_cns:'678',status:'Certificada',area_hectares:'12,5',municipio_id:3550308,uf_id:35,natureza:'Imóvel Rural'}});
+    expect(i.fonte).toBe('SIGEF/INCRA');
+    expect(i.codigo).toBe('SP-3550308-ABC');
+    expect(i.matricula).toBe('12345');
+    expect(i.areaHa).toBe(12.5);
+    expect(i.municipioId).toBe(3550308);
+  });
+  it('normalizarCar mapeia código, status e município',()=>{
+    const i=normalizarCar({properties:{cod_imovel:'SP-3550308-0CDD',status_imovel:'AT',area:'7.25',municipio:'São Paulo',uf:'SP',cod_municipio_ibge:3550308,tipo_imovel:'IRU'}});
+    expect(i.fonte).toBe('CAR/SICAR');
+    expect(i.codigo).toBe('SP-3550308-0CDD');
+    expect(i.status).toBe('AT');
+    expect(i.areaHa).toBe(7.25);
+    expect(i.municipio).toBe('São Paulo');
+  });
+});
+
+describe('ufAproximada e camadaCar',()=>{
+  it('reconhece UFs por coordenada',()=>{
+    expect(ufAproximada(-46.6,-23.5)).toBe('SP'); // São Paulo
+    expect(ufAproximada(-43.2,-22.9)).toBe('RJ'); // Rio
+    expect(ufAproximada(-51.9,-27.6)).toBe('RS'); // Porto Alegre
+    expect(ufAproximada(-49,-27)).toBe('SC');     // Santa Catarina
+    expect(ufAproximada(-60,-3)).toBe('AM');     // Manaus
+  });
+  it('camadaCar monta nome da camada por UF',()=>{
+    expect(camadaCar('RJ')).toBe('sicar:sicar_imoveis_rj');
+    expect(camadaCar('sp')).toBe('sicar:sicar_imoveis_sp');
+  });
+});
+
+describe('buscarSigef (fetch mockado)',()=>{
+  afterEach(()=>vi.unstubAllGlobals());
+  it('filtra por interseção real e normaliza',async()=>{
+    // Polígono pequeno em UTM 23S ~ Volta Redonda; feature SIGEF que intersecta e outra longe.
+    const geo={type:'Polygon',coordinates:[[[-44.10,-22.51],[-44.09,-22.51],[-44.09,-22.50],[-44.10,-22.50],[-44.10,-22.51]]]};
+    // Resposta fake: uma feature dentro (bbox do alvo) e uma fora.
+    const dentro={type:'Feature',properties:{codigo_imovel:'RJ-3301709-X',registro_matricula:'1',area_hectares:'1'},geometry:{type:'Polygon',coordinates:[[[-44.095,-22.505],[-44.085,-22.505],[-44.085,-22.495],[-44.095,-22.495],[-44.095,-22.505]]]}};
+    const fora={type:'Feature',properties:{codigo_imovel:'RJ-3301709-Y'},geometry:{type:'Polygon',coordinates:[[[-40,-20],[-39.9,-20],[-39.9,-19.9],[-40,-19.9],[-40,-20]]]}};
+    vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>({type:'FeatureCollection',features:[dentro,fora]})})));
+    const r=await buscarSigef(geo,{raio:50});
+    expect(r).toHaveLength(1);
+    expect(r[0].codigo).toBe('RJ-3301709-X');
+    expect(r[0].fonte).toBe('SIGEF/INCRA');
+  });
+});

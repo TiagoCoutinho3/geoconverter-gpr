@@ -1,0 +1,15 @@
+h2{font-size:1.15rem;margin:0 0 8px;color:var(--ac)}
+.tabela{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{border:1px solid var(--ln);padding:4px 6px;text-align:left;white-space:nowrap}
+th{background:var(--ac);color:#fff}
+td.n{text-align:right}
+.amostra-cor{display:inline-block;width:18px;height:18px;border:1px solid rgb(0 0 0 / 45%);border-radius:3px;vertical-align:middle}
+.detalhe{background:var(--card);border-left:4px solid var(--ac);padding:12px;margin:12px 0}
+.detalhe dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 16px;margin:8px 0}
+.detalhe dt{font-size:.8rem;color:#5a6b8c}
+.detalhe dd{margin:0;font-size:.95rem}
+.acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.acoes a,.acoes button{flex:1 1 auto;padding:8px 10px;font-size:.85rem;text-decoration:none;display:inline-block;text-align:center}
+button.mini{background:var(--ac);color:#fff;border:0;padding:8px 10px;font-size:.85rem;cursor:pointer}
+.tag{display:inline-block;font-size:.72rem;background:var(--ln);color:var(--fg);padding:1px 6px;margin-left:4px;vertical-align:middle}

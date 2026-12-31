@@ -9,6 +9,7 @@ export default defineConfig({
         'dxf-shp':'dxf-shp.html',
         memorial:'memorial.html',
         localizacao:'localizacao.html',
+        regularizacao:'regularizacao.html',
       },
     },
   },

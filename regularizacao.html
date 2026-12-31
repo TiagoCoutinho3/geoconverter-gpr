@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Regularização · Grupo Porto Real</title>
+</head>
+<body>
+<header><a href="/" title="Voltar à central"><img src="/logo.png" alt="Grupo Porto Real"></a><div><h1>Regularização</h1><p><a href="/" style="color:inherit">← Central de geoprocessamento</a></p></div></header>
+<section>
+  <label>Polígono do imóvel <small>(DXF, KML, KMZ, GeoJSON ou Shapefile — opcional)</small>
+    <input type="file" id="arq" multiple></label>
+  <label>Zona UTM do arquivo <small>(só para DXF ou SHP sem .prj)</small> <select id="zona"></select></label>
+  <p><small>Ou toque no mapa para buscar imóveis ao redor de um ponto.</small></p>
+  <label>Raio da busca (ponto) <select id="raio">
+    <option value="25">25 m</option><option value="50" selected>50 m</option><option value="100">100 m</option><option value="250">250 m</option>
+  </select></label>
+  <button id="bBuscar" disabled>Buscar imóveis</button>
+</section>
+<p id="info" role="status">Envie um polígono ou toque no mapa. Mostra imóveis de SIGEF/INCRA e CAR/SICAR na região.</p>
+<div id="avisos"></div>
+<div id="mapa" class="mapa"></div>
+<div id="resultado"></div>
+<script type="module" src="/src/app/regularizacao.js"></script>
+</body>
+</html>
