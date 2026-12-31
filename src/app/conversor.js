@@ -6,7 +6,6 @@ import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase,desenharColecao} from
 import {converter,FORMATOS_SAIDA} from '../engine/converters/index.js';
 import {feicoesSimples,primeiraCoord} from '../engine/core/feature.js';
 import {zonaDaLongitude,ZONAS} from '../engine/core/crs.js';
-import {buscar,irPara} from './busca.js';
 
 let mapa,grupo,atual=null,historico=[],sel=new Set();
 let modoDesenho=null,pontosLinha=[],tempLayer=null;
@@ -29,46 +28,6 @@ function atualizarInterface(){
 $('saida').onchange=atualizarInterface;
 criarMapaComModo('satelite');
 
-// Lógica de busca
-let marcadorBusca=null;
-$('btnBusca').onclick=async()=>{
-  const query=$('busca').value.trim();
-  if(!query)return;
-  $('btnBusca').disabled=true;
-  $('btnBusca').textContent='Buscando…';
-  try{
-    const resultados=await buscar(query);
-    const div=$('resultadosBusca');
-    div.style.display=resultados.length?'block':'none';
-    div.innerHTML='';
-    if(!resultados.length){
-      div.innerHTML='<p style="padding:8px;color:#666">Nenhum resultado encontrado.</p>';
-    }else{
-      resultados.forEach((r,i)=>{
-        const btn=document.createElement('button');
-        btn.style.cssText='width:100%;text-align:left;padding:8px;margin:2px 0;background:#fff;border:1px solid #c3cee0;cursor:pointer';
-        btn.textContent=r.titulo;
-        btn.onclick=()=>{
-          if(marcadorBusca)marcadorBusca.remove();
-          marcadorBusca=irPara(mapa,r.lat,r.lng);
-          div.style.display='none';
-          $('busca').value='';
-        };
-        div.appendChild(btn);
-      });
-    }
-  }catch(e){
-    $('info').textContent='Erro na busca: '+e.message;
-  }finally{
-    $('btnBusca').disabled=false;
-    $('btnBusca').textContent='Buscar';
-  }
-};
-
-$('busca').onkeypress=ev=>{
-  if(ev.key==='Enter')$('btnBusca').click();
-};
-
 async function carregar(){
   atual=null;$('baixar').disabled=true;mostrarAvisos($('avisos'),[]);sel.clear();historico=[];
   if(!$('arq').files.length)return;
@@ -80,7 +39,7 @@ async function carregar(){
       if(ZONAS.includes(z))$('zona').value=z;
     }
     const n={Point:0,LineString:0,Polygon:0};
-    for(const f of feicoesSimples(todosFeatures(r.fc)))n[f.geometry.type]++;
+    for(const f of feicoesSimples({type:'FeatureCollection',features:todosFeatures(r.fc)}))n[f.geometry.type]++;
     $('info').textContent=`${r.formato}: ${n.Polygon} polígonos, ${n.LineString} linhas, ${n.Point} pontos/textos.`;
     mostrarAvisos($('avisos'),r.avisos);
     atual=r;

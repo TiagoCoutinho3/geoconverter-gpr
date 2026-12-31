@@ -3,7 +3,6 @@ import L from 'leaflet';
 // Módulo de busca unificada: cidades IBGE + endereços OpenStreetMap
 
 const NOMINATIM_API='https://nominatim.openstreetmap.org/search';
-const NOMINATIM_HEADERS={'User-Agent':'geoconverter-gpr/1.0'};
 
 // Lista de municípios do IBGE (simplificada para exemplo - em produção carregar via API)
 const MUNICIPIOS_IBGE=[
@@ -28,23 +27,20 @@ export function buscarMunicipios(query){
 
 // Buscar endereço via Nominatim (OpenStreetMap)
 export async function buscarEndereco(query){
-  try{
-    const url=`${NOMINATIM_API}?format=json&q=${encodeURIComponent(query)}&limit=5&countrycodes=br`;
-    const resp=await fetch(url,{headers:NOMINATIM_HEADERS});
-    const data=await resp.json();
-    return data.map(r=>({
-      tipo:'endereco',
-      titulo:r.display_name,
-      lat:parseFloat(r.lat),
-      lng:parseFloat(r.lon)
-    }));
-  }catch(e){
-    console.error('Erro na busca de endereço:',e);
-    return[];
-  }
+  const url=`${NOMINATIM_API}?format=json&q=${encodeURIComponent(query)}&limit=5&countrycodes=br`;
+  const resp=await fetch(url,{headers:{'Accept-Language':'pt-BR'}});
+  if(!resp.ok)throw new Error(`Nominatim respondeu com HTTP ${resp.status}`);
+  const data=await resp.json();
+  if(!Array.isArray(data))throw new Error('Resposta inválida do Nominatim');
+  return data.map(r=>({
+    tipo:'endereco',
+    titulo:r.display_name,
+    lat:parseFloat(r.lat),
+    lng:parseFloat(r.lon)
+  })).filter(r=>r.titulo&&Number.isFinite(r.lat)&&Number.isFinite(r.lng));
 }
 
-// Busca unificada (municipípios + endereços)
+// Busca unificada (municípios + endereços)
 export async function buscar(query){
   const municipios=buscarMunicipios(query);
   const enderecos=await buscarEndereco(query);

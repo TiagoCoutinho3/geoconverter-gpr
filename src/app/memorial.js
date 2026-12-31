@@ -10,7 +10,7 @@ import {identificarLotes,textosLivres} from '../engine/identification/lot.js';
 import {memorial,textoMemorial,prepararDados,gms,num} from '../engine/reports/memorial.js';
 import {docxMemorial} from '../engine/exporters/memorial-docx.js';
 
-const mapa=criarMapa('mapa','satelite',false),grupo=L.layerGroup().addTo(mapa),marcas=L.layerGroup().addTo(mapa);
+const mapa=criarMapa('mapa','satelite',true),grupo=L.layerGroup().addTo(mapa),marcas=L.layerGroup().addTo(mapa);
 const BASE={color:'#ffd400',weight:2,fillOpacity:.1},SEL={color:'#00e5ff',weight:4,fillOpacity:.25};
 let fcGeo=null,lotes=[],ruas=[],formas=[],zonaLida=null;
 preencherZonas($('zona'));

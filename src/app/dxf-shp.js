@@ -4,6 +4,7 @@ import proj4 from 'proj4';
 import JSZip from 'jszip';
 import './base.css';
 import './dxf-shp.css';
+import {criarMapa} from './mapa.js';
 import {decodificarDxf,lerDxf} from '../engine/readers/dxf.js';
 import {area} from '../engine/geometry/polygon.js';
 import {analisarPoligonos as analisar} from '../engine/analysis/duplicates.js';
@@ -12,8 +13,7 @@ import {utmSirgas} from '../engine/core/crs.js';
 
 const $=id=>document.getElementById(id);
 let ents=[],ignorados={},sel=new Set(),historico=[],visiveis=[];
-const mapa=L.map('mapa').setView([-22.47,-44.45],12);
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagem: Esri'}).addTo(mapa);
+const mapa=criarMapa('mapa','satelite',true);
 const grupo=L.featureGroup().addTo(mapa);
 
 const m2=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' m²';
