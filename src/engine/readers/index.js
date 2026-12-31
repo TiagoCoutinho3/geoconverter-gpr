@@ -1,10 +1,11 @@
 import {decodificarDxf,lerDxf} from './dxf.js';
 import {lerKml,lerKmz} from './kml.js';
 import {lerShp} from './shp.js';
+import {lerGpkg} from './gpkg.js';
 import {colecao,entidadesParaColecao,mapearColecao,primeiraCoord} from '../core/feature.js';
 import {utmParaGeo,pareceProjetado} from '../core/crs.js';
 
-export const FORMATOS_ENTRADA='.dxf,.dwg,.shp,.dbf,.prj,.cpg,.shx,.zip,.kml,.kmz,.geojson,.json';
+export const FORMATOS_ENTRADA='.dxf,.dwg,.shp,.dbf,.prj,.cpg,.shx,.zip,.kml,.kmz,.geojson,.json,.gpkg';
 
 // Lê arquivos [{nome, buf}] e devolve {fc (WGS84), formato, avisos}.
 // `zona` é a zona UTM SIRGAS 2000 usada para DXF e para dados projetados sem .prj.
@@ -36,6 +37,12 @@ export async function lerArquivos(arquivos,{zona,Parser}={}){
     formato='SHP';
     if(por.shp&&!por.dbf)avisos.push('Sem o .dbf: os atributos não foram lidos.');
     fc=await lerShp(por.zip?por.zip.buf:{shp:por.shp.buf,dbf:por.dbf?.buf,prj:por.prj&&new TextDecoder().decode(por.prj.buf),cpg:por.cpg&&new TextDecoder().decode(por.cpg.buf)});
+  }
+  else if(por.gpkg){
+    formato='GPKG';
+    const r=await lerGpkg(arquivos,{zona});
+    avisos.push(...r.avisos);
+    fc=r.fc;
   }
   else throw new Error('Formato não reconhecido.');
   const c=primeiraCoord(fc);

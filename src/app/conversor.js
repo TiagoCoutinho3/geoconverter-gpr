@@ -1,11 +1,13 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './base.css';
-import {criarMapa,salvar} from './mapa.js';
+import {criarMapa,salvar,mudarFundo} from './mapa.js';
 import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase,desenharColecao} from './comum.js';
 import {converter,FORMATOS_SAIDA} from '../engine/converters/index.js';
 import {feicoesSimples,primeiraCoord} from '../engine/core/feature.js';
 import {zonaDaLongitude,ZONAS} from '../engine/core/crs.js';
+import {buscar,irPara} from './busca.js';
+import {carregarEstados,carregarMunicipiosEstado,limparTerritorios,camadaEstados,camadaMunicipios} from './territorio.js';
 
 let mapa,grupo,atual=null,historico=[],sel=new Set();
 let modoDesenho=null,pontosLinha=[],tempLayer=null;
@@ -14,7 +16,7 @@ $('saida').innerHTML=Object.entries(FORMATOS_SAIDA).map(([k,f])=>`<option value=
 
 function criarMapaComModo(modo){
   if(mapa){mapa.remove()}
-  mapa=criarMapa('mapa',modo);
+  mapa=criarMapa('mapa',modo,false);
   grupo=L.layerGroup().addTo(mapa);
 }
 
@@ -28,14 +30,72 @@ function atualizarInterface(){
     const container=$('mapa');
     const atualModo=container.style.backgroundColor==='rgb(255, 255, 255)'?'cad':'satelite';
     if(novoModo!==atualModo){
-      criarMapaComModo(novoModo);
-      if(atual)desenharColecao(mapa,grupo,atual.fc);
+      mudarFundo(mapa,novoModo);
     }
   }
 }
 
 $('saida').onchange=atualizarInterface;
 criarMapaComModo('satelite');
+
+// Controles territoriais
+$('mostrarEstados').onchange=async()=>{
+  if($('mostrarEstados').checked){
+    await carregarEstados(mapa);
+  }else{
+    limparTerritorios(mapa);
+  }
+};
+
+$('mostrarMunicipios').onchange=async()=>{
+  if($('mostrarMunicipios').checked){
+    // Carregar municípios do estado visível no mapa (simplificado para RJ por enquanto)
+    await carregarMunicipiosEstado(mapa,'33'); // 33 = código IBGE do RJ
+  }else{
+    // Remover apenas camada de municípios, manter estados
+    if(camadaMunicipios)mapa.removeLayer(camadaMunicipios);
+  }
+};
+
+// Lógica de busca
+let marcadorBusca=null;
+$('btnBusca').onclick=async()=>{
+  const query=$('busca').value.trim();
+  if(!query)return;
+  $('btnBusca').disabled=true;
+  $('btnBusca').textContent='Buscando…';
+  try{
+    const resultados=await buscar(query);
+    const div=$('resultadosBusca');
+    div.style.display=resultados.length?'block':'none';
+    div.innerHTML='';
+    if(!resultados.length){
+      div.innerHTML='<p style="padding:8px;color:#666">Nenhum resultado encontrado.</p>';
+    }else{
+      resultados.forEach((r,i)=>{
+        const btn=document.createElement('button');
+        btn.style.cssText='width:100%;text-align:left;padding:8px;margin:2px 0;background:#fff;border:1px solid #c3cee0;cursor:pointer';
+        btn.textContent=r.titulo;
+        btn.onclick=()=>{
+          if(marcadorBusca)marcadorBusca.remove();
+          marcadorBusca=irPara(mapa,r.lat,r.lng);
+          div.style.display='none';
+          $('busca').value='';
+        };
+        div.appendChild(btn);
+      });
+    }
+  }catch(e){
+    $('info').textContent='Erro na busca: '+e.message;
+  }finally{
+    $('btnBusca').disabled=false;
+    $('btnBusca').textContent='Buscar';
+  }
+};
+
+$('busca').onkeypress=ev=>{
+  if(ev.key==='Enter')$('btnBusca').click();
+};
 
 async function carregar(){
   atual=null;$('baixar').disabled=true;mostrarAvisos($('avisos'),[]);sel.clear();historico=[];
