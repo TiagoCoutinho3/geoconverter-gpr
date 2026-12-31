@@ -4,9 +4,9 @@ Central de geoprocessamento do Grupo Porto Real. Tudo roda no navegador.
 
 - **Conversor de formatos** (`conversor.html`): DXF, SHP, KML, KMZ e GeoJSON entre si. DWG ainda não é suportado.
 - **DXF para Shapefile** (`dxf-shp.html`): conversão com quadro de áreas, seleção e exclusão de partes do desenho.
-- **Localização e viabilidade** (`localizacao.html`): para qualquer ponto ou terreno do Brasil, mostra UF, município, distrito, bairro e setores censitários (com % do terreno em cada um) e estima população, domicílios, densidade e renda média num raio. Consulta direto o GeoPackage nacional de setores do IBGE por HTTP Range (`src/app/ibge.js`); a renda por setor fica em `public/ibge/renda/<CD_MUN>.json`, gerada por `node scripts/ibge-renda.mjs`.
+- **Localização e viabilidade** (`localizacao.html`): consulta por raio em torno de ponto/terreno ou por município selecionado por UF. No modo municipal, filtra setores por `CD_MUN`, agrega dados do Censo 2022 e consulta indicadores municipais na API SIDRA. CNEFE e Grade Estatística ainda não têm fonte integrada. Usa o GeoPackage nacional de setores do IBGE por HTTP Range (`src/app/ibge.js`); a renda por setor fica em `public/ibge/renda/<CD_MUN>.json`, gerada por `node scripts/ibge-renda.mjs`.
 - **Memorial descritivo** (`memorial.html`): rascunho com vértices UTM, azimutes, distâncias, área, perímetro e confrontantes, em .docx e .csv.
-- **Regularização** (`regularizacao.html`): mostra imóveis/lotes cadastrais da região (SIGEF/INCRA e CAR/SICAR via WFS público) ao clicar num ponto do mapa ou enviar um polígono (DXF/SHP/GeoJSON/KML). Exibe matrícula, código, status, área e município quando disponíveis.
+- **Regularização** (`regularizacao.html`): mostra imóveis/lotes cadastrais da região (SIGEF/INCRA e CAR/SICAR via WFS público) ao clicar num ponto, enviar um polígono (DXF/SHP/GeoJSON/KML) ou selecionar um município. A consulta municipal filtra pelo código IBGE e desenha os imóveis encontrados. Exibe matrícula, código, status, área e município quando disponíveis; a disponibilidade depende dos serviços WFS.
 
 ## Organização
 

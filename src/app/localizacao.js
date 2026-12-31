@@ -8,10 +8,11 @@ import {areaDeEstudo,analisar,localizacao,multi} from '../engine/territorio/anal
 import {setoresNaCaixa,FONTE_SETORES} from './ibge.js';
 import {obterContextoSocioeconomico} from './sidra.js';
 import {obterCustoM2UF} from './sinapi.js';
+import {criarSeletorMunicipio} from './seletor-municipio.js';
 
 const mapa=criarMapa('mapa','satelite',true),gSetores=L.layerGroup().addTo(mapa),gTerreno=L.layerGroup().addTo(mapa);
 preencherZonas($('zona'));
-let estudo=null,nome='ponto',resultado=null;
+let estudo=null,estudoRaio=null,nome='ponto',nomeRaio='ponto',resultado=null,modoConsulta='raio',municipioSelecionado=null,seletorMunicipio=null;
 const esc=s=>String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
 const num=(v,d=0)=>v==null||!Number.isFinite(v)?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const reais=v=>v==null?'—':'R$ '+num(v,0);
@@ -24,6 +25,7 @@ async function carregar(){
   try{
     const r=await lerEntrada($('arq'),+$('zona').value);
     estudo=areaDeEstudo(r.fc);nome=nomeBase($('arq'));
+    if(modoConsulta==='raio'){estudoRaio=estudo;nomeRaio=nome}
     mostrarAvisos($('avisos'),r.avisos);
     if(!estudo)throw new Error('o arquivo não tem geometrias');
     desenharEstudo();
@@ -42,7 +44,9 @@ function desenharEstudo(){
 }
 
 mapa.on('click',e=>{
+  if(modoConsulta!=='raio')return;
   estudo={poligono:null,ponto:[e.latlng.lng,e.latlng.lat]};nome=`ponto_${e.latlng.lat.toFixed(5)}_${e.latlng.lng.toFixed(5)}`;
+  estudoRaio=estudo;nomeRaio=nome;
   desenharEstudo();$('bAnalisar').disabled=false;
   $('info').textContent='Ponto escolhido. Toque em Analisar.';
 });
@@ -55,18 +59,24 @@ function caixa(raio){
 }
 
 async function rodar(){
-  if(!estudo)return;
+  const porMunicipio=modoConsulta==='municipio';
+  if(!estudo||porMunicipio&&!municipioSelecionado)return;
   const raio=+$('raio').value;
   $('bAnalisar').disabled=true;$('info').textContent='Consultando a malha de setores do IBGE… (pode levar alguns segundos)';
   try{
     const t0=performance.now();
-    const setores=await setoresNaCaixa(caixa(raio));
-    if(!setores.length)throw new Error('nenhum setor censitário encontrado aqui. O local fica no Brasil?');
+    let caixaConsulta;
+    if(porMunicipio){
+      const bounds=L.geoJSON(municipioSelecionado.limite).getBounds();
+      caixaConsulta=[bounds.getWest(),bounds.getSouth(),bounds.getEast(),bounds.getNorth()];
+    }else caixaConsulta=caixa(raio);
+    const setores=await setoresNaCaixa(caixaConsulta,porMunicipio?municipioSelecionado.codigo:undefined);
+    if(!setores.length)throw new Error(porMunicipio?'nenhum setor censitário encontrado para este município.':'nenhum setor censitário encontrado aqui. O local fica no Brasil?');
     resultado=analisar(estudo,setores,{raio});
     
     // Obter código do município e UF do primeiro setor
-    const codigoMunicipio=setores[0]?.props?.CD_MUN;
-    const codigoUF=setores[0]?.props?.CD_UF;
+    const codigoMunicipio=porMunicipio?municipioSelecionado.codigo:setores[0]?.props?.CD_MUN;
+    const codigoUF=porMunicipio?municipioSelecionado.uf?.id:setores[0]?.props?.CD_UF;
     let contextoSocioeconomico=null;
     let custoConstrucao=null;
     
@@ -88,26 +98,53 @@ async function rodar(){
       }
     }
     
-    mostrar(resultado,contextoSocioeconomico,custoConstrucao);
-    $('info').textContent=`Pronto: ${setores.length} setores consultados em ${num((performance.now()-t0)/1000,1)} s.`;
+    mostrar(resultado,contextoSocioeconomico,custoConstrucao,{porMunicipio,municipio:municipioSelecionado,setores});
+    $('info').textContent=`Pronto: ${setores.length} setores ${porMunicipio?'do município consultados':'consultados'} em ${num((performance.now()-t0)/1000,1)} s.`;
   }catch(e){$('info').textContent='Erro: '+e.message}
   $('bAnalisar').disabled=false;
 }
 
-function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null){
-  gSetores.clearLayers();
-  const noTerreno=new Set(r.setores.map(s=>s.props.CD_SETOR));
-  for(const s of r.entorno.setores){
-    const p=s.props,rr=p.renda?.[2];
-    L.geoJSON({type:'MultiPolygon',coordinates:multi(s.geometry??{})},{style:{color:noTerreno.has(p.CD_SETOR)?'#00e5ff':'#ffffff',weight:noTerreno.has(p.CD_SETOR)?3:1,fillColor:corRenda(rr),fillOpacity:.45}})
-      .bindTooltip(`Setor ${esc(p.CD_SETOR)}<br>${esc(p.NM_BAIRRO||p.NM_DIST)} · ${esc(p.SITUACAO)}<br>${num(p.v0001)} pessoas · ${num(p.v0002)} domicílios<br>Renda média: ${reais(rr)}`).addTo(gSetores);
+function resumirSetores(setores,areaM2,contextoSocioeconomico){
+  const soma=k=>setores.reduce((t,s)=>t+(Number(s.props[k])||0),0);
+  let responsaveis=0,rendaTotal=0;
+  for(const s of setores){
+    const r=s.props.renda;
+    if(r&&r[0]!=null&&r[2]!=null){responsaveis+=Number(r[0])||0;rendaTotal+=(Number(r[0])||0)*(Number(r[2])||0)}
   }
-  const [lon,lat]=r.terreno.centro;
-  const circ=L.circle([lat,lon],{radius:r.entorno.raio,color:'#193d77',weight:2,dashArray:'6 4',fill:false}).addTo(gSetores);
-  gTerreno.eachLayer(l=>l.bringToFront?.());
-  mapa.fitBounds(circ.getBounds(),{maxZoom:17,animate:false});
+  const totalDomicilios=contextoSocioeconomico?.indicadores?.totalDomicilios||soma('v0002');
+  return {
+    populacao:soma('v0001'),
+    domicilios:totalDomicilios,
+    domiciliosOcupados:contextoSocioeconomico?.indicadores?.ocupados??soma('v0007'),
+    densidade:areaM2>0?soma('v0001')/(areaM2/1e6):null,
+    rendaMedia:responsaveis?rendaTotal/responsaveis:null,
+    taxaVacancia:contextoSocioeconomico?.indicadores?.taxaVacanciaMunicipal??null,
+    mediaMoradores:contextoSocioeconomico?.MEDIA_MORADORES?.valor??null,
+    proporcaoPermanentes:totalDomicilios>0?soma('v0003')/totalDomicilios*100:null,
+    proporcaoImprovisados:totalDomicilios>0?soma('v0004')/totalDomicilios*100:null,
+    domiciliosVagos:contextoSocioeconomico?.DOMICILIOS_VAGOS?.valor??null,
+    domiciliosOcasional:contextoSocioeconomico?.DOMICILIOS_OCASIONAL?.valor??null,
+    setores:setores.map(s=>s.props),
+  };
+}
 
-  const loc=localizacao(r.setores),e=r.entorno;
+function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null,{porMunicipio=false,municipio=null,setores=[]}={}){
+  gSetores.clearLayers();
+  if(!porMunicipio){
+    const noTerreno=new Set(r.setores.map(s=>s.props.CD_SETOR));
+    for(const s of r.entorno.setores){
+      const p=s.props,rr=p.renda?.[2];
+      L.geoJSON({type:'MultiPolygon',coordinates:multi(s.geometry??{})},{style:{color:noTerreno.has(p.CD_SETOR)?'#00e5ff':'#ffffff',weight:noTerreno.has(p.CD_SETOR)?3:1,fillColor:corRenda(rr),fillOpacity:.45}})
+        .bindTooltip(`Setor ${esc(p.CD_SETOR)}<br>${esc(p.NM_BAIRRO||p.NM_DIST)} · ${esc(p.SITUACAO)}<br>${num(p.v0001)} pessoas · ${num(p.v0002)} domicílios<br>Renda média: ${reais(rr)}`).addTo(gSetores);
+    }
+    const [lon,lat]=r.terreno.centro;
+    const circ=L.circle([lat,lon],{radius:r.entorno.raio,color:'#193d77',weight:2,dashArray:'6 4',fill:false}).addTo(gSetores);
+    mapa.fitBounds(circ.getBounds(),{maxZoom:17,animate:false});
+  }
+  gTerreno.eachLayer(l=>l.bringToFront?.());
+
+  const loc=localizacao(r.setores),e=porMunicipio?resumirSetores(setores,r.terreno.area,contextoSocioeconomico):r.entorno;
+  const [lon,lat]=r.terreno.centro;
   const linhaLoc=l=>l.valores.length?l.valores.map(v=>`${esc(v.nome)}${l.valores.length>1?` (${num(v.pct,1)}%)`:''}`).join('; '):'—';
   
   // Seção de contexto socioeconômico
@@ -132,7 +169,7 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null){
       <div><b>${mediaMor!=null?num(mediaMor,2):'—'}</b><span>média de moradores por domicílio</span></div>
       <div><b>${ind?.densidadeDomiciliar!=null?num(ind.densidadeDomiciliar,2):'—'}</b><span>densidade domiciliar</span></div>
     </div>
-    <p class="aviso">Dados agregados do município via API SIDRA do IBGE (Censo 2022). Valores municipais podem diferir das estimativas por setor no raio.</p>
+    <p class="aviso">Dados agregados do município via API SIDRA do IBGE (Censo 2022).${porMunicipio?'':' Valores municipais podem diferir das estimativas por setor no raio.'}</p>
     </section>`;
   }
   
@@ -152,24 +189,31 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null){
     </section>`;
   }
   
+  const tituloEntorno=porMunicipio?`Município: ${esc(municipio.nome)} / ${esc(municipio.uf?.sigla)}`:`Entorno: raio de ${num(e.raio/1000,1)} km`;
+  const avisoEntorno=porMunicipio
+    ?'Totais demográficos e domicílios por município: Censo 2022/IBGE; indicadores municipais consultados via SIDRA. CNEFE e Grade Estatística não estão disponíveis nas fontes integradas neste projeto.'
+    :`Estimativa: cada setor cortado pelo raio entra na proporção da área dele que fica dentro do raio, como se a população fosse espalhada por igual no setor. ${e.setoresSemRenda?`${e.setoresSemRenda} setores não têm renda divulgada pelo IBGE (sigilo) e ficaram fora da média de renda. `:''}Os limites são do Censo 2022 (IBGE) e não substituem os limites oficiais do município, o zoneamento nem o levantamento topográfico.`;
+  const secaoSetores=porMunicipio
+    ?`<p>${num(setores.length)} setores censitários do município foram agregados nos indicadores abaixo.</p>`
+    :`<h2 style="margin-top:12px">Setores censitários no terreno</h2><div class="tabela"><table><thead><tr><th>Setor</th><th>Situação</th><th>Bairro / distrito</th><th>% do terreno</th><th>Pessoas</th><th>Domicílios</th><th>Renda média</th></tr></thead><tbody>
+      ${r.setores.map(s=>{const p=s.props;return`<tr><td>${esc(p.CD_SETOR)}</td><td>${esc(p.SITUACAO)}</td><td>${esc(p.NM_BAIRRO||p.NM_DIST)}</td><td class="n">${num(s.pct,1)}%</td><td class="n">${num(p.v0001)}</td><td class="n">${num(p.v0002)}</td><td class="n">${reais(p.renda?.[2])}</td></tr>`}).join('')}
+    </tbody></table></div>`;
   $('resultado').innerHTML=`
   <section><h2>Ficha de localização</h2><div class="tabela"><table><tbody>
     ${loc.map(l=>`<tr><th>${l.rotulo}</th><td>${linhaLoc(l)}</td></tr>`).join('')}
     <tr><th>Código do município</th><td>${esc([...new Set(r.setores.map(s=>s.props.CD_MUN))].join('; '))}</td></tr>
-    <tr><th>Área do terreno</th><td>${r.terreno.area?num(r.terreno.area,2)+' m² · perímetro '+num(r.terreno.perimetro,2)+' m':'— (ponto)'}</td></tr>
+    <tr><th>${porMunicipio?'Área do município':'Área do terreno'}</th><td>${r.terreno.area?num(r.terreno.area,2)+' m² · perímetro '+num(r.terreno.perimetro,2)+' m':'— (ponto)'}</td></tr>
     <tr><th>Coordenada central</th><td>${num(lat,6)}, ${num(lon,6)} (SIRGAS 2000)</td></tr>
   </tbody></table></div>
-  <h2 style="margin-top:12px">Setores censitários no terreno</h2><div class="tabela"><table><thead><tr><th>Setor</th><th>Situação</th><th>Bairro / distrito</th><th>% do terreno</th><th>Pessoas</th><th>Domicílios</th><th>Renda média</th></tr></thead><tbody>
-    ${r.setores.map(s=>{const p=s.props;return`<tr><td>${esc(p.CD_SETOR)}</td><td>${esc(p.SITUACAO)}</td><td>${esc(p.NM_BAIRRO||p.NM_DIST)}</td><td class="n">${num(s.pct,1)}%</td><td class="n">${num(p.v0001)}</td><td class="n">${num(p.v0002)}</td><td class="n">${reais(p.renda?.[2])}</td></tr>`}).join('')}
-  </tbody></table></div></section>
-  <section><h2>Entorno: raio de ${num(e.raio/1000,1)} km</h2>
+  ${secaoSetores}</section>
+  <section><h2>${tituloEntorno}</h2>
   <div class="indicadores">
-    <div><b>${num(e.populacao)}</b><span>pessoas (estimativa)</span></div>
-    <div><b>${num(e.domicilios)}</b><span>domicílios (estimativa)</span></div>
+    <div><b>${num(e.populacao)}</b><span>pessoas (${porMunicipio?'Censo municipal':'estimativa'})</span></div>
+    <div><b>${num(e.domicilios)}</b><span>domicílios (${porMunicipio?'Censo municipal':'estimativa'})</span></div>
     <div><b>${num(e.domiciliosOcupados)}</b><span>domicílios particulares ocupados</span></div>
-    <div><b>${num(e.densidade)}</b><span>habitantes por km²</span></div>
+    <div><b>${num(e.densidade,1)}</b><span>habitantes por km²</span></div>
     <div><b>${reais(e.rendaMedia)}</b><span>renda média mensal do responsável pelo domicílio</span></div>
-    <div><b>${num(e.setores.length)}</b><span>setores censitários no raio</span></div>
+    <div><b>${num(porMunicipio?setores.length:e.setores.length)}</b><span>setores censitários ${porMunicipio?'no município':'no raio'}</span></div>
   </div>
   <h3 style="margin-top:16px">Viabilidade Imobiliária</h3>
   <div class="indicadores">
@@ -182,22 +226,24 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null){
   </div>
   <div class="legenda">${FAIXAS.map(([,c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('')}<span><i style="background:#999"></i>sem dado</span></div>
   <div class="ferr"><button id="bCsv">Baixar planilha (.csv)</button></div>
-  <p class="aviso">Estimativa: cada setor cortado pelo raio entra na proporção da área dele que fica dentro do raio, como se a população fosse espalhada por igual no setor. ${e.setoresSemRenda?`${e.setoresSemRenda} setores não têm renda divulgada pelo IBGE (sigilo) e ficaram fora da média de renda. `:''}Os limites são do Censo 2022 (IBGE) e não substituem os limites oficiais do município, o zoneamento nem o levantamento topográfico.</p>
+  <p class="aviso">${avisoEntorno}</p>
   <p><small>Fonte: IBGE, Censo Demográfico 2022: malha de setores com atributos e agregados de rendimento do responsável por setor.</small></p></section>
   ${secaoSocioeconomica}
   ${secaoCustos}`;
-  $('bCsv').onclick=()=>baixarCsv(r,loc,contextoSocioeconomico,custoConstrucao);
+  $('bCsv').onclick=()=>baixarCsv(r,loc,contextoSocioeconomico,custoConstrucao,{porMunicipio,municipio,setores});
 }
 
-function baixarCsv(r,loc,contextoSocioeconomico=null,custoConstrucao=null){
+function baixarCsv(r,loc,contextoSocioeconomico=null,custoConstrucao=null,{porMunicipio=false,municipio=null,setores=[]}={}){
   const q=x=>`"${String(x??'').replace(/"/g,'""')}"`,n=(v,d=2)=>v==null||!Number.isFinite(v)?'':v.toFixed(d).replace('.',',');
-  const L_=[['Ficha de localização'],...loc.map(l=>[l.rotulo,l.valores.map(v=>`${v.nome} (${n(v.pct,1)}%)`).join('; ')]),
+  const e=porMunicipio?resumirSetores(setores,r.terreno.area,contextoSocioeconomico):r.entorno;
+  const L_=[[porMunicipio?'Consulta por município':'Ficha de localização'],...loc.map(l=>[l.rotulo,l.valores.map(v=>`${v.nome} (${n(v.pct,1)}%)`).join('; ')]),
     ['Área do terreno (m²)',n(r.terreno.area)],['Latitude',n(r.terreno.centro[1],6)],['Longitude',n(r.terreno.centro[0],6)],[],
-    [`Entorno (raio ${r.entorno.raio} m) - estimativas por proporção de área`],['Pessoas',n(r.entorno.populacao,0)],['Domicílios',n(r.entorno.domicilios,0)],
-    ['Domicílios particulares ocupados',n(r.entorno.domiciliosOcupados,0)],['Densidade (hab/km²)',n(r.entorno.densidade,1)],['Renda média do responsável (R$)',n(r.entorno.rendaMedia)],[],
-    ['Viabilidade Imobiliária'],['Taxa de vacância (%)',n(r.entorno.taxaVacancia,1)],['Média de moradores por domicílio',n(r.entorno.mediaMoradores,2)],
-    ['Domicílios particulares permanentes (%)',n(r.entorno.proporcaoPermanentes,1)],['Domicílios particulares improvisados (%)',n(r.entorno.proporcaoImprovisados,1)],
-    ['Domicílios vagos',n(r.entorno.domiciliosVagos,0)],['Domicílios de uso ocasional',n(r.entorno.domiciliosOcasional,0)],[]];
+    [porMunicipio?`Município ${municipio.nome} / ${municipio.uf?.sigla} · IBGE ${municipio.codigo}`:`Entorno (raio ${r.entorno.raio} m) - estimativas por proporção de área`],
+    ['Pessoas',n(e.populacao,0)],['Domicílios',n(e.domicilios,0)],
+    ['Domicílios particulares ocupados',n(e.domiciliosOcupados,0)],['Densidade (hab/km²)',n(e.densidade,1)],['Renda média do responsável (R$)',n(e.rendaMedia)],[],
+    ['Viabilidade Imobiliária'],['Taxa de vacância (%)',n(e.taxaVacancia,1)],['Média de moradores por domicílio',n(e.mediaMoradores,2)],
+    ['Domicílios particulares permanentes (%)',n(e.proporcaoPermanentes,1)],['Domicílios particulares improvisados (%)',n(e.proporcaoImprovisados,1)],
+    ['Domicílios vagos',n(e.domiciliosVagos,0)],['Domicílios de uso ocasional',n(e.domiciliosOcasional,0)],[]];
   
   // Adicionar dados socioeconômicos se disponíveis
   if(contextoSocioeconomico){
@@ -225,9 +271,10 @@ function baixarCsv(r,loc,contextoSocioeconomico=null,custoConstrucao=null){
       ['Período de referência',q(custoConstrucao.periodo)],[]);
   }
   
-  L_.push(['Setor','Situação','UF','Município','Distrito','Subdistrito','Bairro','% do terreno','Fração do setor no raio','Pessoas no setor','Domicílios no setor','Média de moradores','Responsáveis','Renda média (R$)','Renda mediana (R$)']);
+  L_.push(['Setor','Situação','UF','Município','Distrito','Subdistrito','Bairro',porMunicipio?'% do município':'% do terreno',porMunicipio?'Setor municipal':'Fração do setor no raio','Pessoas no setor','Domicílios no setor','Média de moradores','Responsáveis','Renda média (R$)','Renda mediana (R$)']);
   const pct=new Map(r.setores.map(s=>[s.props.CD_SETOR,s.pct]));
-  for(const s of r.entorno.setores){const p=s.props;L_.push([p.CD_SETOR,p.SITUACAO,p.NM_UF,p.NM_MUN,p.NM_DIST,p.NM_SUBDIST,p.NM_BAIRRO,n(pct.get(p.CD_SETOR),1),n(s.fracao,4),p.v0001,p.v0002,n(p.v0005),p.renda?.[0],n(p.renda?.[2]),n(p.renda?.[3])])}
+  const setoresCsv=porMunicipio?setores.map(s=>({...s,fracao:1})):r.entorno.setores;
+  for(const s of setoresCsv){const p=s.props;L_.push([p.CD_SETOR,p.SITUACAO,p.NM_UF,p.NM_MUN,p.NM_DIST,p.NM_SUBDIST,p.NM_BAIRRO,n(pct.get(p.CD_SETOR),1),n(s.fracao,4),p.v0001,p.v0002,n(p.v0005),p.renda?.[0],n(p.renda?.[2]),n(p.renda?.[3])])}
   L_.push([],['Fonte: IBGE, Censo Demográfico 2022.'],[FONTE_SETORES]);
   salvar(new Blob(['\ufeff'+L_.map(l=>l.map(q).join(';')).join('\r\n')],{type:'text/csv'}),`viabilidade_${nome.normalize('NFD').replace(/[^\w-]+/g,'_').slice(0,60)}.csv`);
 }
@@ -235,3 +282,48 @@ function baixarCsv(r,loc,contextoSocioeconomico=null,custoConstrucao=null){
 $('arq').onchange=carregar;
 $('zona').onchange=carregar;
 $('bAnalisar').onclick=rodar;
+
+document.querySelectorAll('input[name="modoConsulta"]').forEach(input=>input.onchange=()=>{
+  modoConsulta=input.value;
+  const porMunicipio=modoConsulta==='municipio';
+  $('seletorMunicipio').hidden=!porMunicipio;
+  $('entradaRaio').hidden=porMunicipio;
+  $('raio').closest('label').hidden=porMunicipio;
+  seletorMunicipio?.mostrar(porMunicipio);
+  gSetores.clearLayers();$('resultado').innerHTML='';
+  if(porMunicipio){
+    if(municipioSelecionado){
+      estudo=areaDeEstudo(municipioSelecionado.limite);
+      nome=`${municipioSelecionado.nome}_${municipioSelecionado.uf?.sigla}`;
+      desenharEstudo();$('bAnalisar').disabled=false;
+      $('info').textContent=`Município ${municipioSelecionado.nome} selecionado. Toque em Analisar.`;
+    }else{
+      estudo=null;gTerreno.clearLayers();$('bAnalisar').disabled=true;
+      $('info').textContent='Selecione um estado e um município para consultar.';
+    }
+  }else{
+    if($('arq').files.length)carregar();
+    else if(estudoRaio){
+      estudo=estudoRaio;nome=nomeRaio;
+      desenharEstudo();$('bAnalisar').disabled=false;
+      $('info').textContent='Ponto/terreno pronto. Toque em Analisar.';
+    }else{
+      gTerreno.clearLayers();$('bAnalisar').disabled=true;
+      $('info').textContent='Abra o arquivo do terreno ou toque no mapa para analisar um ponto.';
+    }
+  }
+});
+
+criarSeletorMunicipio($('seletorMunicipio'),mapa,m=>{
+  municipioSelecionado=m;
+  if(modoConsulta!=='municipio')return;
+  gSetores.clearLayers();$('resultado').innerHTML='';
+  if(!m){
+    estudo=null;gTerreno.clearLayers();$('bAnalisar').disabled=true;
+    $('info').textContent='Selecione um estado e um município para consultar.';
+    return;
+  }
+  estudo=areaDeEstudo(m.limite);nome=`${m.nome}_${m.uf?.sigla}`;
+  desenharEstudo();$('bAnalisar').disabled=false;
+  $('info').textContent=`Município ${m.nome} selecionado. Toque em Analisar.`;
+}).then(api=>{seletorMunicipio=api});

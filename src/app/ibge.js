@@ -25,12 +25,13 @@ function renda(mun){
 }
 
 // Setores cuja caixa envolvente cruza [lonMin,latMin,lonMax,latMax].
-export async function setoresNaCaixa(caixa){
+export async function setoresNaCaixa(caixa,codigoMunicipio){
   const {w,tabela}=await abrir();
   const ids=await buscarRtree(async n=>(await w.db.query(`select data from "rtree_${tabela}_geom_node" where nodeno=?`,[n]))[0].data,caixa);
   if(!ids.length)return [];
   const linhas=await w.db.query(`select ${CAMPOS},geom from "${tabela}" where id in (${ids.join(',')})`);
-  return Promise.all(linhas.map(async({geom,...props})=>{
+  const selecionadas=linhas.filter(({CD_MUN})=>codigoMunicipio==null||String(CD_MUN)===String(codigoMunicipio));
+  return Promise.all(selecionadas.map(async({geom,...props})=>{
     const r=await renda(String(props.CD_MUN));
     return {props:{...props,renda:r[String(props.CD_SETOR).slice(7)]??null},geometry:geomGpkg(geom)};
   }));

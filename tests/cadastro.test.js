@@ -1,6 +1,6 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {urlWfsGetFeature,parsearWfsJson,normalizarSigef,normalizarCar} from '../src/engine/cadastro/wfs.js';
-import {camadaCar,ufAproximada,buscarSigef} from '../src/engine/cadastro/fontes.js';
+import {camadaCar,ufAproximada,buscarCar,buscarSigef} from '../src/engine/cadastro/fontes.js';
 
 describe('urlWfsGetFeature',()=>{
   it('monta URL com typeName, BBOX e outputFormat json',()=>{
@@ -14,6 +14,10 @@ describe('urlWfsGetFeature',()=>{
   it('inclui CQL_FILTER quando informado',()=>{
     const u=urlWfsGetFeature({base:'https://x/wfs',typeName:'t',cqlFilter:"uf_id=33"});
     expect(u).toContain('CQL_FILTER=uf_id%3D33');
+  });
+  it('inclui o índice inicial da paginação quando informado',()=>{
+    const u=urlWfsGetFeature({base:'https://x/wfs',typeName:'t',startIndex:500});
+    expect(u).toContain('startIndex=500');
   });
 });
 
@@ -91,5 +95,34 @@ describe('buscarSigef (fetch mockado)',()=>{
     vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>({type:'FeatureCollection',features:[feature]})})));
     expect(await buscarSigef(geo,{raio:250})).toHaveLength(1);
     expect(await buscarSigef(geo,{raio:100})).toHaveLength(0);
+  });
+  it('consulta todos os imóveis SIGEF de um município e pagina por código IBGE',async()=>{
+    const geo={type:'Polygon',coordinates:[[[-44.10,-22.51],[-44.09,-22.51],[-44.09,-22.50],[-44.10,-22.50],[-44.10,-22.51]]]};
+    const feat=(id,codigo)=>({type:'Feature',id,properties:{codigo_imovel:id,municipio_id:codigo},geometry:{type:'Polygon',coordinates:[[[-44.099,-22.509],[-44.098,-22.509],[-44.098,-22.508],[-44.099,-22.508],[-44.099,-22.509]]]}});
+    const fetchMock=vi.fn(async url=>{
+      const start=new URL(url).searchParams.get('startIndex');
+      const features=start==='2'?[feat('B',3301709)]:[feat('A',3301709),feat('OUTRO',3301808)];
+      return{ok:true,json:async()=>({type:'FeatureCollection',features})};
+    });
+    vi.stubGlobal('fetch',fetchMock);
+    const r=await buscarSigef(geo,{municipioId:3301709,maxFeatures:2});
+    expect(r.map(i=>i.codigo)).toEqual(['A','B']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for(const [url] of fetchMock.mock.calls){
+      const params=new URL(url).searchParams;
+      expect(params.get('CQL_FILTER')).toBe('municipio_id=3301709');
+      expect(params.has('BBOX')).toBe(false);
+    }
+  });
+  it('filtra CAR pelo código IBGE do município e pelo polígono',async()=>{
+    const geo={type:'Polygon',coordinates:[[[-44.10,-22.51],[-44.09,-22.51],[-44.09,-22.50],[-44.10,-22.50],[-44.10,-22.51]]]};
+    const feat=(id,codigo)=>({type:'Feature',properties:{cod_imovel:id,cod_municipio_ibge:codigo},geometry:{type:'Polygon',coordinates:[[[-44.099,-22.509],[-44.098,-22.509],[-44.098,-22.508],[-44.099,-22.508],[-44.099,-22.509]]]}});
+    const fetchMock=vi.fn(async()=>({ok:true,json:async()=>({type:'FeatureCollection',features:[feat('A',3301709),feat('OUTRO',3301808)]})}));
+    vi.stubGlobal('fetch',fetchMock);
+    const r=await buscarCar(geo,{uf:'RJ',municipioId:3301709});
+    expect(r.map(i=>i.codigo)).toEqual(['A']);
+    const params=new URL(fetchMock.mock.calls[0][0]).searchParams;
+    expect(params.get('CQL_FILTER')).toBe('cod_municipio_ibge=3301709');
+    expect(params.has('BBOX')).toBe(false);
   });
 });

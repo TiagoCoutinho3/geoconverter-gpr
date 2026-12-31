@@ -8,10 +8,17 @@
 <body>
 <header><a href="/" title="Voltar à central"><img src="/logo.png" alt="Grupo Porto Real"></a><div><h1>Localização e viabilidade</h1><p><a href="/" style="color:inherit">← Central de geoprocessamento</a></p></div></header>
 <section>
-  <label>Terreno <small>(DXF, KML, KMZ, GeoJSON ou Shapefile)</small>
-    <input type="file" id="arq" multiple></label>
-  <label>Zona UTM do arquivo <small>(só para DXF ou SHP sem .prj)</small> <select id="zona"></select></label>
-  <p><small>Ou toque no mapa para analisar um ponto.</small></p>
+  <fieldset class="modo-consulta"><legend>Modo de consulta</legend>
+    <label><input type="radio" name="modoConsulta" value="raio" checked> Por Raio</label>
+    <label><input type="radio" name="modoConsulta" value="municipio"> Por Município</label>
+  </fieldset>
+  <div id="seletorMunicipio" hidden></div>
+  <div id="entradaRaio">
+    <label>Terreno <small>(DXF, KML, KMZ, GeoJSON ou Shapefile)</small>
+      <input type="file" id="arq" multiple></label>
+    <label>Zona UTM do arquivo <small>(só para DXF ou SHP sem .prj)</small> <select id="zona"></select></label>
+    <p><small>Ou toque no mapa para analisar um ponto.</small></p>
+  </div>
   <label>Raio do entorno <select id="raio">
     <option value="500">500 m</option><option value="1000" selected>1 km</option><option value="2000">2 km</option><option value="3000">3 km</option>
   </select></label>

@@ -2,11 +2,30 @@ import L from 'leaflet';
 
 // Módulo para carregar recortes territoriais do IBGE
 const IBGE_API='https://servicodados.ibge.gov.br/api/v3/malhas';
+const LOCALIDADES_API='https://servicodados.ibge.gov.br/api/v1/localidades';
 
 let camadaEstados=null;
 let camadaMunicipios=null;
 
 export {camadaEstados,camadaMunicipios};
+
+async function jsonDaApi(url){
+  const resp=await fetch(url);
+  if(!resp.ok)throw new Error(`IBGE respondeu HTTP ${resp.status}`);
+  return resp.json();
+}
+
+export async function listarEstados(){
+  return jsonDaApi(`${LOCALIDADES_API}/estados?orderBy=nome`);
+}
+
+export async function listarMunicipios(codigoUF){
+  return jsonDaApi(`${LOCALIDADES_API}/estados/${encodeURIComponent(codigoUF)}/municipios?orderBy=nome`);
+}
+
+export async function obterMalhaMunicipio(codigoMunicipio){
+  return jsonDaApi(`${IBGE_API}/municipios/${encodeURIComponent(codigoMunicipio)}?formato=application/vnd.geo+json&qualidade=intermediaria`);
+}
 
 // Carregar contorno dos estados do Brasil
 export async function carregarEstados(mapa){

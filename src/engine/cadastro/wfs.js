@@ -2,7 +2,7 @@
 // Funções puras de URL e parsing — sem DOM, testáveis.
 
 // Monta URL de GetFeature. bbox em EPSG:4326 [minLon,minLat,maxLon,maxLat].
-export function urlWfsGetFeature({base,typeName,bbox,cqlFilter,maxFeatures=500,srsName='EPSG:4326'}){
+export function urlWfsGetFeature({base,typeName,bbox,cqlFilter,maxFeatures=500,startIndex,srsName='EPSG:4326'}){
   const p=new URLSearchParams({
     service:'WFS',version:'1.0.0',request:'GetFeature',
     typeName,outputFormat:'application/json',maxFeatures:String(maxFeatures),
@@ -10,6 +10,7 @@ export function urlWfsGetFeature({base,typeName,bbox,cqlFilter,maxFeatures=500,s
   if(srsName)p.set('srsName',srsName);
   if(bbox)p.set('BBOX',bbox.join(','));
   if(cqlFilter)p.set('CQL_FILTER',cqlFilter);
+  if(startIndex!=null)p.set('startIndex',String(startIndex));
   return `${base}?${p}`;
 }
 

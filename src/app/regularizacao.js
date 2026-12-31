@@ -7,12 +7,13 @@ import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase} from './comum.js';
 import {feicoesSimples,primeiraCoord} from '../engine/core/feature.js';
 import {zonaDaLongitude,ZONAS} from '../engine/core/crs.js';
 import {buscarImoveis} from '../engine/cadastro/fontes.js';
+import {criarSeletorMunicipio} from './seletor-municipio.js';
 
 const mapa=criarMapa('mapa','satelite',true);
 const gAlvo=L.layerGroup().addTo(mapa),gResultado=L.featureGroup().addTo(mapa),gPonto=L.layerGroup().addTo(mapa);
 preencherZonas($('zona'));
 
-let geometria=null; // GeoJSON geometry (Point ou Polygon/MultiPolygon) usada na busca
+let geometria=null,geometriaRaio=null,modoConsulta='raio',municipioSelecionado=null,seletorMunicipio=null; // GeoJSON geometry usada na busca
 let resultados={sigef:[],car:[]};
 const esc=s=>String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
 const num=(v,d=2)=>v==null||!Number.isFinite(v)?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -54,6 +55,7 @@ async function carregar(){
     const polys=poligonosDe(r.fc);
     if(!polys.length){$('info').textContent='O arquivo não tem polígono fechado. Envie DXF/SHP/GeoJSON com área.';geometria=null;gAlvo.clearLayers();return}
     geometria=geometriaDePoligonos(polys);
+    if(modoConsulta==='raio')geometriaRaio=geometria;
     desenharAlvo();
     const area=polys.reduce((t,g)=>t+(g.type==='Polygon'?areaGeo(g):g.coordinates.reduce((s,c)=>s+areaGeo({type:'Polygon',coordinates:c}),0)),0);
     $('info').textContent=`Polígono carregado (${polys.length} parte(s), ~${num(area/10000,2)} ha). Toque em Buscar imóveis.`;
@@ -80,7 +82,9 @@ function desenharAlvo(){
 }
 
 mapa.on('click',e=>{
+  if(modoConsulta!=='raio')return;
   geometria={type:'Point',coordinates:[e.latlng.lng,e.latlng.lat]};
+  geometriaRaio=geometria;
   desenharAlvo();
   $('info').textContent=`Ponto escolhido (${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}). Toque em Buscar imóveis.`;
   $('bBuscar').disabled=false;
@@ -92,12 +96,15 @@ async function buscar(){
   mostrarAvisos($('avisos'),[]);
   try{
     const raio=+$('raio').value;
-    const r=await buscarImoveis(geometria,{raio,maxFeatures:500});
+    const r=await buscarImoveis(geometria,{
+      raio,maxFeatures:500,
+      ...(modoConsulta==='municipio'?{municipioId:municipioSelecionado.codigo,uf:municipioSelecionado.uf.sigla}:{}),
+    });
     resultados={sigef:r.sigef,car:r.car};
     mostrarAvisos($('avisos'),r.avisos);
     desenharResultados();
     const total=r.sigef.length+r.car.length;
-    if(total)$('info').textContent=`${total} imóvel(is) encontrado(s): ${r.sigef.length} SIGEF, ${r.car.length} CAR.`;
+    if(total)$('info').textContent=`${total} imóvel(is) encontrado(s)${modoConsulta==='municipio'?` em ${municipioSelecionado.nome} / ${municipioSelecionado.uf.sigla}`:''}: ${r.sigef.length} SIGEF, ${r.car.length} CAR.`;
     else if(r.avisos.length===2)$('info').textContent='Não foi possível consultar SIGEF/INCRA nem CAR/SICAR. Veja os avisos das fontes.';
     else if(r.avisos.length)$('info').textContent='Nenhum imóvel encontrado nas fontes disponíveis dentro da distância escolhida. Veja o aviso da fonte indisponível.';
     else $('info').textContent='Nenhum imóvel encontrado nas fontes consultadas. Isso não confirma ausência de imóveis na região.';
@@ -190,3 +197,45 @@ function mostrarDetalhe(it){
 $('arq').onchange=carregar;
 $('zona').onchange=()=>{if($('arq').files.length)carregar()};
 $('bBuscar').onclick=buscar;
+
+document.querySelectorAll('input[name="modoConsulta"]').forEach(input=>input.onchange=()=>{
+  modoConsulta=input.value;
+  const porMunicipio=modoConsulta==='municipio';
+  $('seletorMunicipio').hidden=!porMunicipio;
+  $('entradaRaio').hidden=porMunicipio;
+  $('raio').closest('label').hidden=porMunicipio;
+  seletorMunicipio?.mostrar(porMunicipio);
+  resultados={sigef:[],car:[]};gResultado.clearLayers();$('resultado').innerHTML='';
+  if(porMunicipio){
+    if(municipioSelecionado){
+      geometria=geometriaDePoligonos(poligonosDe(municipioSelecionado.limite));
+      desenharAlvo();$('bBuscar').disabled=false;
+      $('info').textContent=`Município ${municipioSelecionado.nome} selecionado. Toque em Buscar imóveis.`;
+    }else{
+      geometria=null;gAlvo.clearLayers();$('bBuscar').disabled=true;
+      $('info').textContent='Selecione um estado e um município para buscar imóveis.';
+    }
+  }else if($('arq').files.length){
+    carregar();
+  }else if(geometriaRaio){
+    geometria=geometriaRaio;desenharAlvo();$('bBuscar').disabled=false;
+    $('info').textContent='Polígono/ponto pronto. Toque em Buscar imóveis.';
+  }else{
+    geometria=null;gAlvo.clearLayers();$('bBuscar').disabled=true;
+    $('info').textContent='Envie um polígono ou toque no mapa.';
+  }
+});
+
+criarSeletorMunicipio($('seletorMunicipio'),mapa,m=>{
+  municipioSelecionado=m;
+  if(modoConsulta!=='municipio')return;
+  resultados={sigef:[],car:[]};gResultado.clearLayers();$('resultado').innerHTML='';
+  if(!m){
+    geometria=null;gAlvo.clearLayers();$('bBuscar').disabled=true;
+    $('info').textContent='Selecione um estado e um município para buscar imóveis.';
+    return;
+  }
+  geometria=geometriaDePoligonos(poligonosDe(m.limite));
+  desenharAlvo();$('bBuscar').disabled=false;
+  $('info').textContent=`Município ${m.nome} selecionado. Toque em Buscar imóveis.`;
+}).then(api=>{seletorMunicipio=api});

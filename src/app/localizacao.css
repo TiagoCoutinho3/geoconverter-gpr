@@ -10,3 +10,8 @@ td.n{text-align:right}
 .indicadores span{font-size:.8rem}
 .legenda{display:flex;flex-wrap:wrap;gap:8px;font-size:.8rem;margin:6px 0}
 .legenda i{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:middle;border:1px solid #0003}
+.modo-consulta{display:flex;flex-wrap:wrap;gap:10px;border:1px solid var(--ln);margin:0 0 8px;padding:6px 10px}
+.modo-consulta legend{font-weight:600}
+.modo-consulta label{display:flex;align-items:center;gap:4px}
+.modo-consulta input{margin:0}
+.status-municipio{font-size:.85rem;margin:4px 0}
