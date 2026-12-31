@@ -1,26 +1,26 @@
 // Módulo para consultar dados socioeconômicos via API SIDRA do IBGE
-// API v2: https://servicodados.ibge.gov.br/api/v2/agregados/{id}/periodos/{periodo}/variaveis/{var}
+// API v3: https://servicodados.ibge.gov.br/api/v3/agregados/{id}/periodos/{periodo}/variaveis/{var}?localidades={mun}
 
-const SIDRA_API='https://servicodados.ibge.gov.br/api/v2/agregados';
+const SIDRA_API='https://servicodados.ibge.gov.br/api/v3/agregados';
 
 // Cache em memória para evitar requisições repetidas
 const cache=new Map();
 
-// Agregados do Censo 2022 - usando IDs corretos da API SIDRA v2
+// Agregados do Censo 2022 - usando IDs corretos da API SIDRA v3
 const AGREGADOS={
   // Tabela 4711: Domicílios recenseados, por espécie
-  DOMICILIOS_TOTAL:{id:4711,variavel:93,descricao:'Total de domicílios'},
-  DOMICILIOS_PARTICULARES:{id:4711,variavel:94,descricao:'Domicílios particulares'},
-  DOMICILIOS_COLETIVOS:{id:4711,variavel:95,descricao:'Domicílios coletivos'},
+  DOMICILIOS_TOTAL:{id:4711,variavel:617,classificacao:3,categoria:59993,descricao:'Total de domicílios'},
+  DOMICILIOS_PARTICULARES:{id:4711,variavel:617,classificacao:3,categoria:9697,descricao:'Domicílios particulares'},
+  DOMICILIOS_PARTICULARES_PERMANENTES:{id:4711,variavel:617,classificacao:3,categoria:2504,descricao:'Domicílios particulares permanentes'},
+  DOMICILIOS_OCUPADOS:{id:4711,variavel:617,classificacao:3,categoria:59998,descricao:'Domicílios particulares ocupados'},
+  DOMICILIOS_VAGOS:{id:4711,variavel:617,classificacao:3,categoria:60002,descricao:'Domicílios particulares vagos'},
+  DOMICILIOS_OCASIONAL:{id:4711,variavel:617,classificacao:3,categoria:60003,descricao:'Domicílios de uso ocasional'},
+  DOMICILIOS_IMPROVISADOS:{id:4711,variavel:617,classificacao:3,categoria:2505,descricao:'Domicílios particulares improvisados'},
+  DOMICILIOS_COLETIVOS:{id:4711,variavel:617,classificacao:3,categoria:103995,descricao:'Domicílios coletivos'},
   
-  // Tabela 4712: Domicílios particulares permanentes ocupados
-  DOMICILIOS_OCUPADOS:{id:4712,variavel:93,descricao:'Domicílios particulares ocupados'},
-  MORADORES_OCUPADOS:{id:4712,variavel:94,descricao:'Moradores em domicílios ocupados'},
-  MEDIA_MORADORES:{id:4712,variavel:95,descricao:'Média de moradores por domicílio'},
-  
-  // Tabela 4713: Domicílios particulares permanentes vagos e de uso ocasional
-  DOMICILIOS_VAGOS:{id:4713,variavel:93,descricao:'Domicílios particulares vagos'},
-  DOMICILIOS_OCASIONAL:{id:4713,variavel:94,descricao:'Domicílios de uso ocasional'},
+  // Tabela 4712: Domicílios particulares permanentes ocupados (moradores e média)
+  MORADORES_OCUPADOS:{id:4712,variavel:382,descricao:'Moradores em domicílios ocupados'},
+  MEDIA_MORADORES:{id:4712,variavel:5930,descricao:'Média de moradores por domicílio'},
 };
 
 /**
@@ -42,8 +42,14 @@ export async function consultarAgregado(agregadoKey,codigoMunicipio,ano=2022){
   }
   
   try{
-    // API v2: /agregados/{id}/periodos/{periodo}/variaveis/{var}?localidades={mun}
-    const url=`${SIDRA_API}/${agregado.id}/periodos/${ano}/variaveis/${agregado.variavel}?localidades=${codigoMunicipio}&formato=json`;
+    // API v3: /agregados/{id}/periodos/{periodo}/variaveis/{var}?localidades={mun}
+    let url=`${SIDRA_API}/${agregado.id}/periodos/${ano}/variaveis/${agregado.variavel}?localidades=${codigoMunicipio}&formato=json`;
+    
+    // Adicionar classificação se especificada
+    if(agregado.classificacao&&agregado.categoria){
+      url+=`&classificacao=${agregado.classificacao}[${agregado.categoria}]`;
+    }
+    
     const resp=await fetch(url);
     
     if(!resp.ok){
