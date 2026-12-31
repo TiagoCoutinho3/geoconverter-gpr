@@ -6,7 +6,7 @@ import wasmUrl from 'sql.js-httpvfs/dist/sql-wasm.wasm?url';
 import {geomGpkg,buscarRtree} from '../engine/territorio/gpkg.js';
 
 export const FONTE_SETORES='https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/malha_com_atributos/setores/gpkg/BR/BR_setores_CD2022.gpkg';
-const CAMPOS='CD_SETOR,SITUACAO,CD_TIPO,AREA_KM2,CD_UF,NM_UF,CD_MUN,NM_MUN,CD_DIST,NM_DIST,CD_SUBDIST,NM_SUBDIST,CD_BAIRRO,NM_BAIRRO,v0001,v0002,v0003,v0004,v0005,v0006,v0007,v0008,v0009';
+const CAMPOS='CD_SETOR,SITUACAO,CD_TIPO,AREA_KM2,CD_UF,NM_UF,CD_MUN,NM_MUN,CD_DIST,NM_DIST,CD_SUBDIST,NM_SUBDIST,CD_BAIRRO,NM_BAIRRO,v0001,v0002,v0003,v0004,v0005,v0006,v0007';
 
 let base=null;
 async function abrir(){

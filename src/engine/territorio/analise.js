@@ -68,8 +68,9 @@ export function analisar(estudo,setores,{raio=1000}={}){
   const populacao=soma('v0001');
   const domicilios=soma('v0002');
   const domiciliosOcupados=soma('v0007');
-  const domiciliosVagos=soma('v0008');
-  const domiciliosOcasional=soma('v0009');
+  // Campos v0008 e v0009 podem não existir no GeoPackage - usar 0 como fallback
+  const domiciliosVagos=soma('v0008')||0;
+  const domiciliosOcasional=soma('v0009')||0;
   const domiciliosPermanentes=soma('v0003');
   const domiciliosImprovisados=soma('v0004');
   const moradoresPermanentes=soma('v0005');

@@ -176,8 +176,8 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null){
     <div><b>${e.mediaMoradores!=null?num(e.mediaMoradores,2):'—'}</b><span>média de moradores por domicílio ocupado</span></div>
     <div><b>${e.proporcaoPermanentes!=null?num(e.proporcaoPermanentes,1)+'%':'—'}</b><span>domicílios particulares permanentes</span></div>
     <div><b>${e.proporcaoImprovisados!=null?num(e.proporcaoImprovisados,1)+'%':'—'}</b><span>domicílios particulares improvisados</span></div>
-    <div><b>${num(e.domiciliosVagos)}</b><span>domicílios vagos</span></div>
-    <div><b>${num(e.domiciliosOcasional)}</b><span>domicílios de uso ocasional</span></div>
+    <div><b>${e.domiciliosVagos!=null?num(e.domiciliosVagos):'—'}</b><span>domicílios vagos</span></div>
+    <div><b>${e.domiciliosOcasional!=null?num(e.domiciliosOcasional):'—'}</b><span>domicílios de uso ocasional</span></div>
   </div>
   <div class="legenda">${FAIXAS.map(([,c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('')}<span><i style="background:#999"></i>sem dado</span></div>
   <div class="ferr"><button id="bCsv">Baixar planilha (.csv)</button></div>
