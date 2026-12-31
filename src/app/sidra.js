@@ -1,29 +1,26 @@
 // Módulo para consultar dados socioeconômicos via API SIDRA do IBGE
-// API: https://servicodados.ibge.gov.br/api/v3/agregados/{id}/periodos/{ano}/variaveis/{var}/localidades/{mun}
+// API v2: https://servicodados.ibge.gov.br/api/v2/agregados/{id}/periodos/{periodo}/variaveis/{var}
 
-const SIDRA_API='https://servicodados.ibge.gov.br/api/v3/agregados';
+const SIDRA_API='https://servicodados.ibge.gov.br/api/v2/agregados';
 
 // Cache em memória para evitar requisições repetidas
 const cache=new Map();
 
-// Agregados prioritários do IBGE SIDRA
-// IDs baseados na documentação do IBGE
+// Agregados do Censo 2022 - usando IDs corretos da API SIDRA v2
 const AGREGADOS={
-  // Censo 2022 - Domicílios
-  DOMICILIOS_OCUPADOS:{id:4714,variavel:93,descricao:'Domicílios particulares ocupados'},
-  DOMICILIOS_VAGOS:{id:4714,variavel:94,descricao:'Domicílios particulares vagos'},
-  DOMICILIOS_OCASIONAL:{id:4714,variavel:95,descricao:'Domicílios particulares de uso ocasional'},
+  // Tabela 4711: Domicílios recenseados, por espécie
+  DOMICILIOS_TOTAL:{id:4711,variavel:93,descricao:'Total de domicílios'},
+  DOMICILIOS_PARTICULARES:{id:4711,variavel:94,descricao:'Domicílios particulares'},
+  DOMICILIOS_COLETIVOS:{id:4711,variavel:95,descricao:'Domicílios coletivos'},
   
-  // Censo 2022 - Rendimento
-  RENDIMENTO_MEDIO:{id:4714,variavel:96,descricao:'Rendimento médio mensal do responsável'},
+  // Tabela 4712: Domicílios particulares permanentes ocupados
+  DOMICILIOS_OCUPADOS:{id:4712,variavel:93,descricao:'Domicílios particulares ocupados'},
+  MORADORES_OCUPADOS:{id:4712,variavel:94,descricao:'Moradores em domicílios ocupados'},
+  MEDIA_MORADORES:{id:4712,variavel:95,descricao:'Média de moradores por domicílio'},
   
-  // Censo 2022 - Alfabetização
-  ALFABETIZACAO:{id:4714,variavel:97,descricao:'Taxa de alfabetização'},
-  
-  // Censo 2022 - Condições de moradia
-  AGUA_ENCANADA:{id:4714,variavel:98,descricao:'Domicílios com água encanada'},
-  ESGOTO:{id:4714,variavel:99,descricao:'Domicílios com esgoto'},
-  COLETA_LIXO:{id:4714,variavel:100,descricao:'Domicílios com coleta de lixo'},
+  // Tabela 4713: Domicílios particulares permanentes vagos e de uso ocasional
+  DOMICILIOS_VAGOS:{id:4713,variavel:93,descricao:'Domicílios particulares vagos'},
+  DOMICILIOS_OCASIONAL:{id:4713,variavel:94,descricao:'Domicílios de uso ocasional'},
 };
 
 /**
@@ -45,7 +42,8 @@ export async function consultarAgregado(agregadoKey,codigoMunicipio,ano=2022){
   }
   
   try{
-    const url=`${SIDRA_API}/${agregado.id}/periodos/${ano}/variaveis/${agregado.variavel}/localidades/${codigoMunicipio}?formato=json`;
+    // API v2: /agregados/{id}/periodos/{periodo}/variaveis/{var}?localidades={mun}
+    const url=`${SIDRA_API}/${agregado.id}/periodos/${ano}/variaveis/${agregado.variavel}?localidades=${codigoMunicipio}&formato=json`;
     const resp=await fetch(url);
     
     if(!resp.ok){
@@ -69,19 +67,43 @@ export async function consultarAgregado(agregadoKey,codigoMunicipio,ano=2022){
 export function extrairValor(data){
   if(!data||!data.length)return null;
   
-  // A estrutura da API SIDRA varia, mas geralmente tem dados[0].resultados[0].series[0].serie
-  const resultados=data[0]?.resultados;
-  if(!resultados||!resultados.length)return null;
+  // API v2 retorna array com estrutura diferente
+  // Tentar diferentes estruturas possíveis
   
-  const serie=resultados[0]?.series?.[0]?.serie;
-  if(!serie)return null;
+  // Estrutura 1: data[0].resultados[0].series[0].serie (API v3)
+  let serie=data[0]?.resultados?.[0]?.series?.[0]?.serie;
+  if(serie){
+    const valores=Object.values(serie);
+    if(valores.length){
+      const valor=valores[0];
+      return typeof valor==='number'?valor:parseFloat(valor)||null;
+    }
+  }
   
-  // Pegar o primeiro valor disponível
-  const valores=Object.values(serie);
-  if(!valores.length)return null;
+  // Estrutura 2: data[0].resultados[0].dados (API v2)
+  const dados=data[0]?.resultados?.[0]?.dados;
+  if(dados&&dados.length){
+    // Pegar o primeiro valor numérico disponível
+    for(const item of dados){
+      if(typeof item==='number')return item;
+      if(typeof item==='string'&&item!=='-'){
+        const parsed=parseFloat(item);
+        if(!isNaN(parsed))return parsed;
+      }
+    }
+  }
   
-  const valor=valores[0];
-  return typeof valor==='number'?valor:parseFloat(valor)||null;
+  // Estrutura 3: data[0].resultados[0].serie
+  const serie2=data[0]?.resultados?.[0]?.serie;
+  if(serie2){
+    const valores=Object.values(serie2);
+    if(valores.length){
+      const valor=valores[0];
+      return typeof valor==='number'?valor:parseFloat(valor)||null;
+    }
+  }
+  
+  return null;
 }
 
 /**
@@ -121,14 +143,16 @@ export async function consultarMultiplosAgregados(codigoMunicipio,agregados,ano=
  * @returns {Promise<Object>} Contexto socioeconômico
  */
 export async function obterContextoSocioeconomico(codigoMunicipio){
-  const agregados=['DOMICILIOS_OCUPADOS','DOMICILIOS_VAGOS','DOMICILIOS_OCASIONAL','RENDIMENTO_MEDIO','ALFABETIZACAO'];
+  const agregados=['DOMICILIOS_TOTAL','DOMICILIOS_OCUPADOS','DOMICILIOS_VAGOS','DOMICILIOS_OCASIONAL','MORADORES_OCUPADOS','MEDIA_MORADORES'];
   const dados=await consultarMultiplosAgregados(codigoMunicipio,agregados);
   
   // Calcular indicadores derivados
+  const total=dados.DOMICILIOS_TOTAL?.valor||0;
   const ocupados=dados.DOMICILIOS_OCUPADOS?.valor||0;
   const vagos=dados.DOMICILIOS_VAGOS?.valor||0;
   const ocasional=dados.DOMICILIOS_OCASIONAL?.valor||0;
-  const total=ocupados+vagos+ocasional;
+  const moradores=dados.MORADORES_OCUPADOS?.valor||0;
+  const mediaMoradores=dados.MEDIA_MORADORES?.valor||null;
   
   return {
     ...dados,
@@ -137,7 +161,10 @@ export async function obterContextoSocioeconomico(codigoMunicipio){
       totalDomicilios:total,
       ocupados,
       vagos,
-      ocasional
+      ocasional,
+      moradores,
+      mediaMoradores,
+      densidadeDomiciliar:ocupados>0?moradores/ocupados:null
     }
   };
 }

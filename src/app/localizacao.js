@@ -117,8 +117,8 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null){
     const dom=contextoSocioeconomico.DOMICILIOS_OCUPADOS?.valor;
     const vag=contextoSocioeconomico.DOMICILIOS_VAGOS?.valor;
     const ocas=contextoSocioeconomico.DOMICILIOS_OCASIONAL?.valor;
-    const rend=contextoSocioeconomico.RENDIMENTO_MEDIO?.valor;
-    const alf=contextoSocioeconomico.ALFABETIZACAO?.valor;
+    const moradores=contextoSocioeconomico.MORADORES_OCUPADOS?.valor;
+    const mediaMor=contextoSocioeconomico.MEDIA_MORADORES?.valor;
     
     secaoSocioeconomica=`
     <section><h2>Contexto Socioeconômico do Município</h2>
@@ -128,8 +128,9 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null){
       <div><b>${num(vag,0)}</b><span>domicílios vagos</span></div>
       <div><b>${num(ocas,0)}</b><span>domicílios de uso ocasional</span></div>
       <div><b>${ind?.taxaVacanciaMunicipal!=null?num(ind.taxaVacanciaMunicipal,1)+'%':'—'}</b><span>taxa de vacância municipal</span></div>
-      <div><b>${reais(rend)}</b><span>rendimento médio mensal (município)</span></div>
-      <div><b>${alf!=null?num(alf,1)+'%':'—'}</b><span>taxa de alfabetização</span></div>
+      <div><b>${num(moradores,0)}</b><span>moradores em domicílios ocupados</span></div>
+      <div><b>${mediaMor!=null?num(mediaMor,2):'—'}</b><span>média de moradores por domicílio</span></div>
+      <div><b>${ind?.densidadeDomiciliar!=null?num(ind.densidadeDomiciliar,2):'—'}</b><span>densidade domiciliar</span></div>
     </div>
     <p class="aviso">Dados agregados do município via API SIDRA do IBGE (Censo 2022). Valores municipais podem diferir das estimativas por setor no raio.</p>
     </section>`;
@@ -201,14 +202,17 @@ function baixarCsv(r,loc,contextoSocioeconomico=null,custoConstrucao=null){
   // Adicionar dados socioeconômicos se disponíveis
   if(contextoSocioeconomico){
     const ind=contextoSocioeconomico.indicadores;
+    const moradores=contextoSocioeconomico.MORADORES_OCUPADOS?.valor;
+    const mediaMor=contextoSocioeconomico.MEDIA_MORADORES?.valor;
     L_.push(['Contexto Socioeconômico do Município (API SIDRA)'],
       ['Total de domicílios (município)',n(ind?.totalDomicilios,0)],
       ['Domicílios ocupados',n(contextoSocioeconomico.DOMICILIOS_OCUPADOS?.valor,0)],
       ['Domicílios vagos',n(contextoSocioeconomico.DOMICILIOS_VAGOS?.valor,0)],
       ['Domicílios de uso ocasional',n(contextoSocioeconomico.DOMICILIOS_OCASIONAL?.valor,0)],
       ['Taxa de vacância municipal (%)',n(ind?.taxaVacanciaMunicipal,1)],
-      ['Rendimento médio mensal (R$)',n(contextoSocioeconomico.RENDIMENTO_MEDIO?.valor)],
-      ['Taxa de alfabetização (%)',n(contextoSocioeconomico.ALFABETIZACAO?.valor,1)],[]);
+      ['Moradores em domicílios ocupados',n(moradores,0)],
+      ['Média de moradores por domicílio',n(mediaMor,2)],
+      ['Densidade domiciliar',n(ind?.densidadeDomiciliar,2)],[]);
   }
   
   // Adicionar custos de construção se disponíveis
