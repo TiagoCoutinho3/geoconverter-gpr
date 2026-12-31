@@ -6,8 +6,8 @@ import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase,desenharColecao} from
 import {converter,FORMATOS_SAIDA} from '../engine/converters/index.js';
 import {feicoesSimples,primeiraCoord} from '../engine/core/feature.js';
 import {zonaDaLongitude,ZONAS} from '../engine/core/crs.js';
-import {buscar,irPara} from './busca.js';
-import {carregarEstados,carregarMunicipiosEstado,limparTerritorios,camadaEstados,camadaMunicipios} from './territorio.js';
+// import {buscar,irPara} from './busca.js';
+// import {carregarEstados,carregarMunicipiosEstado,limparTerritorios,camadaEstados,camadaMunicipios} from './territorio.js';
 
 let mapa,grupo,atual=null,historico=[],sel=new Set();
 let modoDesenho=null,pontosLinha=[],tempLayer=null;
@@ -30,7 +30,8 @@ function atualizarInterface(){
 $('saida').onchange=atualizarInterface;
 criarMapaComModo('satelite');
 
-// Controles territoriais
+// Controles territoriais (comentados temporariamente)
+/*
 $('mostrarEstados').onchange=async()=>{
   if($('mostrarEstados').checked){
     await carregarEstados(mapa);
@@ -41,15 +42,15 @@ $('mostrarEstados').onchange=async()=>{
 
 $('mostrarMunicipios').onchange=async()=>{
   if($('mostrarMunicipios').checked){
-    // Carregar municípios do estado visível no mapa (simplificado para RJ por enquanto)
-    await carregarMunicipiosEstado(mapa,'33'); // 33 = código IBGE do RJ
+    await carregarMunicipiosEstado(mapa,'33');
   }else{
-    // Remover apenas camada de municípios, manter estados
     if(camadaMunicipios)mapa.removeLayer(camadaMunicipios);
   }
 };
+*/
 
-// Lógica de busca
+// Lógica de busca (comentada temporariamente)
+/*
 let marcadorBusca=null;
 $('btnBusca').onclick=async()=>{
   const query=$('busca').value.trim();
@@ -88,6 +89,7 @@ $('btnBusca').onclick=async()=>{
 $('busca').onkeypress=ev=>{
   if(ev.key==='Enter')$('btnBusca').click();
 };
+*/
 
 async function carregar(){
   atual=null;$('baixar').disabled=true;mostrarAvisos($('avisos'),[]);sel.clear();historico=[];
