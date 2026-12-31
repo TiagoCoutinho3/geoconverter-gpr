@@ -66,15 +66,32 @@ export function analisar(estudo,setores,{raio=1000}={}){
     if(r&&r[0]!=null&&r[2]!=null){resp+=r[0]*s.fracao;rendaTot+=r[0]*r[2]*s.fracao}else setoresSemRenda++;
   }
   const populacao=soma('v0001');
+  const domicilios=soma('v0002');
+  const domiciliosOcupados=soma('v0007');
+  const domiciliosVagos=soma('v0008');
+  const domiciliosOcasional=soma('v0009');
+  const domiciliosPermanentes=soma('v0003');
+  const domiciliosImprovisados=soma('v0004');
+  const moradoresPermanentes=soma('v0005');
+  const moradoresImprovisados=soma('v0006');
+  
+  const taxaVacancia=domicilios>0?((domiciliosVagos+domiciliosOcasional)/domicilios)*100:null;
+  const mediaMoradores=domiciliosOcupados>0?moradoresPermanentes/domiciliosOcupados:null;
+  const proporcaoPermanentes=domicilios>0?(domiciliosPermanentes/domicilios)*100:null;
+  const proporcaoImprovisados=domicilios>0?(domiciliosImprovisados/domicilios)*100:null;
+  
   return {
     zona,
     terreno:{area,perimetro:pol?perimetroMulti(pol):0,centro:geoInv(zona,centroUtm)},
     setores:noTerreno,
     entorno:{
       raio,area:areaCirc,setores:entorno.sort((a,b)=>b.area-a.area),
-      populacao,domicilios:soma('v0002'),domiciliosOcupados:soma('v0007'),
+      populacao,domicilios,domiciliosOcupados,
       densidade:populacao/(areaCirc/1e6),
       responsaveis:resp,rendaMedia:resp?rendaTot/resp:null,setoresSemRenda,
+      taxaVacancia,mediaMoradores,proporcaoPermanentes,proporcaoImprovisados,
+      domiciliosVagos,domiciliosOcasional,domiciliosPermanentes,domiciliosImprovisados,
+      moradoresPermanentes,moradoresImprovisados,
     },
   };
 }

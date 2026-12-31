@@ -6,6 +6,8 @@ import {criarMapa,salvar} from './mapa.js';
 import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase} from './comum.js';
 import {areaDeEstudo,analisar,localizacao,multi} from '../engine/territorio/analise.js';
 import {setoresNaCaixa,FONTE_SETORES} from './ibge.js';
+import {obterContextoSocioeconomico} from './sidra.js';
+import {obterCustoM2UF} from './sinapi.js';
 
 const mapa=criarMapa('mapa','satelite',true),gSetores=L.layerGroup().addTo(mapa),gTerreno=L.layerGroup().addTo(mapa);
 preencherZonas($('zona'));
@@ -61,13 +63,38 @@ async function rodar(){
     const setores=await setoresNaCaixa(caixa(raio));
     if(!setores.length)throw new Error('nenhum setor censitário encontrado aqui. O local fica no Brasil?');
     resultado=analisar(estudo,setores,{raio});
-    mostrar(resultado);
+    
+    // Obter código do município e UF do primeiro setor
+    const codigoMunicipio=setores[0]?.props?.CD_MUN;
+    const codigoUF=setores[0]?.props?.CD_UF;
+    let contextoSocioeconomico=null;
+    let custoConstrucao=null;
+    
+    if(codigoMunicipio){
+      $('info').textContent='Consultando dados socioeconômicos do município…';
+      try{
+        contextoSocioeconomico=await obterContextoSocioeconomico(codigoMunicipio);
+      }catch(e){
+        console.warn('Erro ao obter contexto socioeconômico:',e);
+      }
+    }
+    
+    if(codigoUF){
+      $('info').textContent='Consultando custos de construção (SINAPI)…';
+      try{
+        custoConstrucao=await obterCustoM2UF(codigoUF);
+      }catch(e){
+        console.warn('Erro ao obter custo de construção:',e);
+      }
+    }
+    
+    mostrar(resultado,contextoSocioeconomico,custoConstrucao);
     $('info').textContent=`Pronto: ${setores.length} setores consultados em ${num((performance.now()-t0)/1000,1)} s.`;
   }catch(e){$('info').textContent='Erro: '+e.message}
   $('bAnalisar').disabled=false;
 }
 
-function mostrar(r){
+function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null){
   gSetores.clearLayers();
   const noTerreno=new Set(r.setores.map(s=>s.props.CD_SETOR));
   for(const s of r.entorno.setores){
@@ -82,6 +109,48 @@ function mostrar(r){
 
   const loc=localizacao(r.setores),e=r.entorno;
   const linhaLoc=l=>l.valores.length?l.valores.map(v=>`${esc(v.nome)}${l.valores.length>1?` (${num(v.pct,1)}%)`:''}`).join('; '):'—';
+  
+  // Seção de contexto socioeconômico
+  let secaoSocioeconomica='';
+  if(contextoSocioeconomico){
+    const ind=contextoSocioeconomico.indicadores;
+    const dom=contextoSocioeconomico.DOMICILIOS_OCUPADOS?.valor;
+    const vag=contextoSocioeconomico.DOMICILIOS_VAGOS?.valor;
+    const ocas=contextoSocioeconomico.DOMICILIOS_OCASIONAL?.valor;
+    const rend=contextoSocioeconomico.RENDIMENTO_MEDIO?.valor;
+    const alf=contextoSocioeconomico.ALFABETIZACAO?.valor;
+    
+    secaoSocioeconomica=`
+    <section><h2>Contexto Socioeconômico do Município</h2>
+    <div class="indicadores">
+      <div><b>${num(ind?.totalDomicilios,0)}</b><span>total de domicílios (município)</span></div>
+      <div><b>${num(dom,0)}</b><span>domicílios ocupados</span></div>
+      <div><b>${num(vag,0)}</b><span>domicílios vagos</span></div>
+      <div><b>${num(ocas,0)}</b><span>domicílios de uso ocasional</span></div>
+      <div><b>${ind?.taxaVacanciaMunicipal!=null?num(ind.taxaVacanciaMunicipal,1)+'%':'—'}</b><span>taxa de vacância municipal</span></div>
+      <div><b>${reais(rend)}</b><span>rendimento médio mensal (município)</span></div>
+      <div><b>${alf!=null?num(alf,1)+'%':'—'}</b><span>taxa de alfabetização</span></div>
+    </div>
+    <p class="aviso">Dados agregados do município via API SIDRA do IBGE (Censo 2022). Valores municipais podem diferir das estimativas por setor no raio.</p>
+    </section>`;
+  }
+  
+  // Seção de custos de construção
+  let secaoCustos='';
+  if(custoConstrucao){
+    secaoCustos=`
+    <section><h2>Custos de Construção (SINAPI)</h2>
+    <div class="indicadores">
+      <div><b>${reais(custoConstrucao.custoTotal)}</b><span>custo médio do m² (${esc(custoConstrucao.uf)})</span></div>
+      <div><b>${reais(custoConstrucao.custoMaterial)}</b><span>componente material</span></div>
+      <div><b>${reais(custoConstrucao.custoMaoObra)}</b><span>componente mão-de-obra</span></div>
+      <div><b>${custoConstrucao.periodo||'—'}</b><span>período de referência</span></div>
+    </div>
+    <p class="aviso">Custos médios por m² de construção civil por UF, conforme SINAPI/IBGE. Valores em moeda corrente, sem desoneração da folha de pagamento.</p>
+    <p><small>Fonte: SINAPI/IBGE - Sistema Nacional de Pesquisa de Custos e Índices da Construção Civil.</small></p>
+    </section>`;
+  }
+  
   $('resultado').innerHTML=`
   <section><h2>Ficha de localização</h2><div class="tabela"><table><tbody>
     ${loc.map(l=>`<tr><th>${l.rotulo}</th><td>${linhaLoc(l)}</td></tr>`).join('')}
@@ -101,20 +170,58 @@ function mostrar(r){
     <div><b>${reais(e.rendaMedia)}</b><span>renda média mensal do responsável pelo domicílio</span></div>
     <div><b>${num(e.setores.length)}</b><span>setores censitários no raio</span></div>
   </div>
+  <h3 style="margin-top:16px">Viabilidade Imobiliária</h3>
+  <div class="indicadores">
+    <div><b>${e.taxaVacancia!=null?num(e.taxaVacancia,1)+'%':'—'}</b><span>taxa de vacância (vagos + uso ocasional)</span></div>
+    <div><b>${e.mediaMoradores!=null?num(e.mediaMoradores,2):'—'}</b><span>média de moradores por domicílio ocupado</span></div>
+    <div><b>${e.proporcaoPermanentes!=null?num(e.proporcaoPermanentes,1)+'%':'—'}</b><span>domicílios particulares permanentes</span></div>
+    <div><b>${e.proporcaoImprovisados!=null?num(e.proporcaoImprovisados,1)+'%':'—'}</b><span>domicílios particulares improvisados</span></div>
+    <div><b>${num(e.domiciliosVagos)}</b><span>domicílios vagos</span></div>
+    <div><b>${num(e.domiciliosOcasional)}</b><span>domicílios de uso ocasional</span></div>
+  </div>
   <div class="legenda">${FAIXAS.map(([,c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('')}<span><i style="background:#999"></i>sem dado</span></div>
   <div class="ferr"><button id="bCsv">Baixar planilha (.csv)</button></div>
   <p class="aviso">Estimativa: cada setor cortado pelo raio entra na proporção da área dele que fica dentro do raio, como se a população fosse espalhada por igual no setor. ${e.setoresSemRenda?`${e.setoresSemRenda} setores não têm renda divulgada pelo IBGE (sigilo) e ficaram fora da média de renda. `:''}Os limites são do Censo 2022 (IBGE) e não substituem os limites oficiais do município, o zoneamento nem o levantamento topográfico.</p>
-  <p><small>Fonte: IBGE, Censo Demográfico 2022: malha de setores com atributos e agregados de rendimento do responsável por setor.</small></p></section>`;
-  $('bCsv').onclick=()=>baixarCsv(r,loc);
+  <p><small>Fonte: IBGE, Censo Demográfico 2022: malha de setores com atributos e agregados de rendimento do responsável por setor.</small></p></section>
+  ${secaoSocioeconomica}
+  ${secaoCustos}`;
+  $('bCsv').onclick=()=>baixarCsv(r,loc,contextoSocioeconomico,custoConstrucao);
 }
 
-function baixarCsv(r,loc){
+function baixarCsv(r,loc,contextoSocioeconomico=null,custoConstrucao=null){
   const q=x=>`"${String(x??'').replace(/"/g,'""')}"`,n=(v,d=2)=>v==null||!Number.isFinite(v)?'':v.toFixed(d).replace('.',',');
   const L_=[['Ficha de localização'],...loc.map(l=>[l.rotulo,l.valores.map(v=>`${v.nome} (${n(v.pct,1)}%)`).join('; ')]),
     ['Área do terreno (m²)',n(r.terreno.area)],['Latitude',n(r.terreno.centro[1],6)],['Longitude',n(r.terreno.centro[0],6)],[],
     [`Entorno (raio ${r.entorno.raio} m) - estimativas por proporção de área`],['Pessoas',n(r.entorno.populacao,0)],['Domicílios',n(r.entorno.domicilios,0)],
     ['Domicílios particulares ocupados',n(r.entorno.domiciliosOcupados,0)],['Densidade (hab/km²)',n(r.entorno.densidade,1)],['Renda média do responsável (R$)',n(r.entorno.rendaMedia)],[],
-    ['Setor','Situação','UF','Município','Distrito','Subdistrito','Bairro','% do terreno','Fração do setor no raio','Pessoas no setor','Domicílios no setor','Média de moradores','Responsáveis','Renda média (R$)','Renda mediana (R$)']];
+    ['Viabilidade Imobiliária'],['Taxa de vacância (%)',n(r.entorno.taxaVacancia,1)],['Média de moradores por domicílio',n(r.entorno.mediaMoradores,2)],
+    ['Domicílios particulares permanentes (%)',n(r.entorno.proporcaoPermanentes,1)],['Domicílios particulares improvisados (%)',n(r.entorno.proporcaoImprovisados,1)],
+    ['Domicílios vagos',n(r.entorno.domiciliosVagos,0)],['Domicílios de uso ocasional',n(r.entorno.domiciliosOcasional,0)],[]];
+  
+  // Adicionar dados socioeconômicos se disponíveis
+  if(contextoSocioeconomico){
+    const ind=contextoSocioeconomico.indicadores;
+    L_.push(['Contexto Socioeconômico do Município (API SIDRA)'],
+      ['Total de domicílios (município)',n(ind?.totalDomicilios,0)],
+      ['Domicílios ocupados',n(contextoSocioeconomico.DOMICILIOS_OCUPADOS?.valor,0)],
+      ['Domicílios vagos',n(contextoSocioeconomico.DOMICILIOS_VAGOS?.valor,0)],
+      ['Domicílios de uso ocasional',n(contextoSocioeconomico.DOMICILIOS_OCASIONAL?.valor,0)],
+      ['Taxa de vacância municipal (%)',n(ind?.taxaVacanciaMunicipal,1)],
+      ['Rendimento médio mensal (R$)',n(contextoSocioeconomico.RENDIMENTO_MEDIO?.valor)],
+      ['Taxa de alfabetização (%)',n(contextoSocioeconomico.ALFABETIZACAO?.valor,1)],[]);
+  }
+  
+  // Adicionar custos de construção se disponíveis
+  if(custoConstrucao){
+    L_.push(['Custos de Construção (SINAPI/IBGE)'],
+      ['UF',q(custoConstrucao.uf)],
+      ['Custo médio do m² (R$)',n(custoConstrucao.custoTotal)],
+      ['Componente material (R$)',n(custoConstrucao.custoMaterial)],
+      ['Componente mão-de-obra (R$)',n(custoConstrucao.custoMaoObra)],
+      ['Período de referência',q(custoConstrucao.periodo)],[]);
+  }
+  
+  L_.push(['Setor','Situação','UF','Município','Distrito','Subdistrito','Bairro','% do terreno','Fração do setor no raio','Pessoas no setor','Domicílios no setor','Média de moradores','Responsáveis','Renda média (R$)','Renda mediana (R$)']);
   const pct=new Map(r.setores.map(s=>[s.props.CD_SETOR,s.pct]));
   for(const s of r.entorno.setores){const p=s.props;L_.push([p.CD_SETOR,p.SITUACAO,p.NM_UF,p.NM_MUN,p.NM_DIST,p.NM_SUBDIST,p.NM_BAIRRO,n(pct.get(p.CD_SETOR),1),n(s.fracao,4),p.v0001,p.v0002,n(p.v0005),p.renda?.[0],n(p.renda?.[2]),n(p.renda?.[3])])}
   L_.push([],['Fonte: IBGE, Censo Demográfico 2022.'],[FONTE_SETORES]);

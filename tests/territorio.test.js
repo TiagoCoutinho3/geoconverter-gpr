@@ -32,7 +32,7 @@ describe('GeoPackage',()=>{
 describe('análise territorial',()=>{
   const z=23,u=geoParaUtm(z),g=utmParaGeo(z),E=600000,N=7500000;
   const quad=(x0,y0,x1,y1)=>({type:'Polygon',coordinates:[[[x0,y0],[x1,y0],[x1,y1],[x0,y1],[x0,y0]].map(p=>g([E+p[0],N+p[1]]))]});
-  const setor=(cod,geom,pop,renda,extra={})=>({props:{CD_SETOR:cod,NM_UF:'Rio de Janeiro',NM_MUN:'Teste',SITUACAO:'Urbana',v0001:pop,v0002:pop/2,v0007:pop/3,renda,...extra},geometry:geom});
+  const setor=(cod,geom,pop,renda,extra={})=>({props:{CD_SETOR:cod,NM_UF:'Rio de Janeiro',NM_MUN:'Teste',SITUACAO:'Urbana',v0001:pop,v0002:pop/2,v0003:pop/2*0.8,v0004:pop/2*0.2,v0005:pop/2*0.9,v0006:pop/2*0.1,v0007:pop/3,v0008:pop/2*0.1,v0009:pop/2*0.05,renda,...extra},geometry:geom});
   const setores=[
     setor('A',quad(-5000,-5000,0,5000),1000,[100,300,2000,1500],{NM_BAIRRO:'Centro'}),
     setor('B',quad(0,-5000,5000,5000),3000,[300,900,4000,3000],{NM_BAIRRO:'Norte'}),
@@ -57,6 +57,39 @@ describe('análise territorial',()=>{
     expect(r.entorno.rendaMedia).toBeGreaterThan(2000);
     expect(r.entorno.rendaMedia).toBeLessThan(4000);
     expect(r.entorno.densidade).toBeCloseTo(r.entorno.populacao/(r.entorno.area/1e6),6);
+  });
+
+  it('calcula indicadores de viabilidade imobiliária',()=>{
+    const r=analisar(areaDeEstudo(terreno),setores,{raio:1000});
+    const e=r.entorno;
+    
+    // Verificar que os novos campos existem
+    expect(e.taxaVacancia).toBeDefined();
+    expect(e.mediaMoradores).toBeDefined();
+    expect(e.proporcaoPermanentes).toBeDefined();
+    expect(e.proporcaoImprovisados).toBeDefined();
+    expect(e.domiciliosVagos).toBeDefined();
+    expect(e.domiciliosOcasional).toBeDefined();
+    
+    // Verificar cálculos básicos
+    expect(e.domicilios).toBeGreaterThan(0);
+    expect(e.domiciliosOcupados).toBeGreaterThan(0);
+    
+    // Taxa de vacância deve ser entre 0 e 100
+    if(e.taxaVacancia!=null){
+      expect(e.taxaVacancia).toBeGreaterThanOrEqual(0);
+      expect(e.taxaVacancia).toBeLessThanOrEqual(100);
+    }
+    
+    // Média de moradores deve ser positiva
+    if(e.mediaMoradores!=null){
+      expect(e.mediaMoradores).toBeGreaterThan(0);
+    }
+    
+    // Proporções devem somar 100% (ou ser null se não houver dados)
+    if(e.proporcaoPermanentes!=null&&e.proporcaoImprovisados!=null){
+      expect(e.proporcaoPermanentes+e.proporcaoImprovisados).toBeCloseTo(100,1);
+    }
   });
 
   it('aceita um ponto como área de estudo',()=>{
