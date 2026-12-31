@@ -16,7 +16,7 @@ $('saida').innerHTML=Object.entries(FORMATOS_SAIDA).map(([k,f])=>`<option value=
 
 function criarMapaComModo(modo){
   if(mapa){mapa.remove()}
-  mapa=criarMapa('mapa',modo,false);
+  mapa=criarMapa('mapa',modo,true);
   grupo=L.layerGroup().addTo(mapa);
 }
 
