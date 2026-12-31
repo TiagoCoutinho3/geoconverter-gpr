@@ -4,7 +4,7 @@ import './base.css';
 import './localizacao.css';
 import {criarMapa,salvar} from './mapa.js';
 import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase} from './comum.js';
-import {areaDeEstudo,analisar,localizacao,multi} from '../engine/territorio/analise.js';
+import {areaDeEstudo,analisar,localizacao} from '../engine/territorio/analise.js';
 import {setoresNaCaixa,FONTE_SETORES} from './ibge.js';
 import {obterContextoSocioeconomico} from './sidra.js';
 import {obterCustoM2UF} from './sinapi.js';
@@ -130,13 +130,22 @@ function resumirSetores(setores,areaM2,contextoSocioeconomico){
 
 function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null,{porMunicipio=false,municipio=null,setores=[]}={}){
   gSetores.clearLayers();
+  const setoresMapa=porMunicipio?setores:r.entorno.setores;
+  if(setoresMapa.length){
+    const noTerreno=new Set(porMunicipio?[]:r.setores.map(s=>s.props.CD_SETOR));
+    const fc={type:'FeatureCollection',features:setoresMapa.map(s=>({type:'Feature',properties:s.props,geometry:s.geometry}))};
+    L.geoJSON(fc,{
+      style:f=>{
+        const emTerreno=noTerreno.has(f.properties.CD_SETOR);
+        return{color:emTerreno?'#00e5ff':'#ffffff',weight:emTerreno?3:1,fillColor:corRenda(f.properties.renda?.[2]),fillOpacity:.45};
+      },
+      onEachFeature:(f,l)=>{
+        const p=f.properties;
+        l.bindTooltip(`Setor ${esc(p.CD_SETOR)}<br>${esc(p.NM_BAIRRO||p.NM_DIST)} · ${esc(p.SITUACAO)}<br>${num(p.v0001)} pessoas · ${num(p.v0002)} domicílios<br>Renda média: ${reais(p.renda?.[2])}`);
+      },
+    }).addTo(gSetores);
+  }
   if(!porMunicipio){
-    const noTerreno=new Set(r.setores.map(s=>s.props.CD_SETOR));
-    for(const s of r.entorno.setores){
-      const p=s.props,rr=p.renda?.[2];
-      L.geoJSON({type:'MultiPolygon',coordinates:multi(s.geometry??{})},{style:{color:noTerreno.has(p.CD_SETOR)?'#00e5ff':'#ffffff',weight:noTerreno.has(p.CD_SETOR)?3:1,fillColor:corRenda(rr),fillOpacity:.45}})
-        .bindTooltip(`Setor ${esc(p.CD_SETOR)}<br>${esc(p.NM_BAIRRO||p.NM_DIST)} · ${esc(p.SITUACAO)}<br>${num(p.v0001)} pessoas · ${num(p.v0002)} domicílios<br>Renda média: ${reais(rr)}`).addTo(gSetores);
-    }
     const [lon,lat]=r.terreno.centro;
     const circ=L.circle([lat,lon],{radius:r.entorno.raio,color:'#193d77',weight:2,dashArray:'6 4',fill:false}).addTo(gSetores);
     mapa.fitBounds(circ.getBounds(),{maxZoom:17,animate:false});
