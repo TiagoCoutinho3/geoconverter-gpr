@@ -1,6 +1,9 @@
 :root{color-scheme:light;--bg:#f3f6fb;--fg:#13284f;--card:#fff;--ac:#193d77;--ln:#c3cee0}
 body{margin:0 auto;max-width:760px;padding:16px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
 header{display:flex;align-items:center;gap:16px;background:var(--ac);color:#fff;margin:-16px -16px 0;padding:14px 16px}
+header>div{order:1}
+header>img{order:2;margin-left:auto}
+header>a{order:2;margin-left:auto}
 header img{height:84px;width:auto}
 h1{font-size:1.5rem;margin:0}
 section{background:var(--card);border-left:4px solid var(--ac);padding:12px;margin:12px 0}
