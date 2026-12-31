@@ -7,7 +7,7 @@ import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase} from './comum.js';
 import {areaDeEstudo,analisar,localizacao,multi} from '../engine/territorio/analise.js';
 import {setoresNaCaixa,FONTE_SETORES} from './ibge.js';
 
-const mapa=criarMapa('mapa'),gSetores=L.layerGroup().addTo(mapa),gTerreno=L.layerGroup().addTo(mapa);
+const mapa=criarMapa('mapa','satelite',false),gSetores=L.layerGroup().addTo(mapa),gTerreno=L.layerGroup().addTo(mapa);
 preencherZonas($('zona'));
 let estudo=null,nome='ponto',resultado=null;
 const esc=s=>String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
