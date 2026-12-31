@@ -76,10 +76,23 @@ export function analisar(estudo,setores,{raio=1000}={}){
   const moradoresPermanentes=soma('v0005');
   const moradoresImprovisados=soma('v0006');
   
+  // Indicadores de edificações em construção/reforma e estabelecimentos
+  // Campos v0010-v0020 podem não existir - usar 0 como fallback
+  const edificacoesConstrucao=soma('v0010')||0;
+  const edificacoesReforma=soma('v0011')||0;
+  const estabelecimentosEnsino=soma('v0012')||0;
+  const estabelecimentosSaude=soma('v0013')||0;
+  const estabelecimentosOutras=soma('v0014')||0;
+  const estabelecimentosReligiosos=soma('v0015')||0;
+  const estabelecimentosAgropecuarios=soma('v0016')||0;
+  
   const taxaVacancia=domicilios>0?((domiciliosVagos+domiciliosOcasional)/domicilios)*100:null;
   const mediaMoradores=domiciliosOcupados>0?moradoresPermanentes/domiciliosOcupados:null;
   const proporcaoPermanentes=domicilios>0?(domiciliosPermanentes/domicilios)*100:null;
   const proporcaoImprovisados=domicilios>0?(domiciliosImprovisados/domicilios)*100:null;
+  
+  // Índice de atividade econômica (estabelecimentos por km²)
+  const indiceAtividade=(estabelecimentosEnsino+estabelecimentosSaude+estabelecimentosOutras+estabelecimentosReligiosos+estabelecimentosAgropecuarios)/(areaCirc/1e6);
   
   return {
     zona,
@@ -93,6 +106,9 @@ export function analisar(estudo,setores,{raio=1000}={}){
       taxaVacancia,mediaMoradores,proporcaoPermanentes,proporcaoImprovisados,
       domiciliosVagos,domiciliosOcasional,domiciliosPermanentes,domiciliosImprovisados,
       moradoresPermanentes,moradoresImprovisados,
+      edificacoesConstrucao,edificacoesReforma,
+      estabelecimentosEnsino,estabelecimentosSaude,estabelecimentosOutras,estabelecimentosReligiosos,estabelecimentosAgropecuarios,
+      indiceAtividade,
     },
   };
 }
