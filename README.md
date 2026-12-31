@@ -4,6 +4,7 @@ Central de geoprocessamento do Grupo Porto Real. Tudo roda no navegador.
 
 - **Conversor de formatos** (`conversor.html`): DXF, SHP, KML, KMZ e GeoJSON entre si. DWG ainda não é suportado.
 - **DXF para Shapefile** (`dxf-shp.html`): conversão com quadro de áreas, seleção e exclusão de partes do desenho.
+- **Localização e viabilidade** (`localizacao.html`): para qualquer ponto ou terreno do Brasil, mostra UF, município, distrito, bairro e setores censitários (com % do terreno em cada um) e estima população, domicílios, densidade e renda média num raio. Consulta direto o GeoPackage nacional de setores do IBGE por HTTP Range (`src/app/ibge.js`); a renda por setor fica em `public/ibge/renda/<CD_MUN>.json`, gerada por `node scripts/ibge-renda.mjs`.
 - **Memorial descritivo** (`memorial.html`): rascunho com vértices UTM, azimutes, distâncias, área, perímetro e confrontantes, em .docx e .csv.
 
 ## Organização

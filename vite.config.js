@@ -8,6 +8,7 @@ export default defineConfig({
         conversor:'conversor.html',
         'dxf-shp':'dxf-shp.html',
         memorial:'memorial.html',
+        localizacao:'localizacao.html',
       },
     },
   },

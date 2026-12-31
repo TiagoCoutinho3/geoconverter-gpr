@@ -1,0 +1,12 @@
+h2{font-size:1.15rem;margin:0 0 8px;color:var(--ac)}
+.tabela{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{border:1px solid var(--ln);padding:4px 6px;text-align:left;white-space:nowrap}
+th{background:var(--ac);color:#fff}
+td.n{text-align:right}
+.indicadores{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0}
+.indicadores div{border:1px solid var(--ln);padding:8px}
+.indicadores b{display:block;font-size:1.3rem;color:var(--ac)}
+.indicadores span{font-size:.8rem}
+.legenda{display:flex;flex-wrap:wrap;gap:8px;font-size:.8rem;margin:6px 0}
+.legenda i{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:middle;border:1px solid #0003}

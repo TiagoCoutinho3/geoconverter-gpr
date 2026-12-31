@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Localização e viabilidade · Grupo Porto Real</title>
+</head>
+<body>
+<header><a href="/" title="Voltar à central"><img src="/logo.png" alt="Grupo Porto Real"></a><div><h1>Localização e viabilidade</h1><p><a href="/" style="color:inherit">← Central de geoprocessamento</a></p></div></header>
+<section>
+  <label>Terreno <small>(DXF, KML, KMZ, GeoJSON ou Shapefile)</small>
+    <input type="file" id="arq" multiple></label>
+  <label>Zona UTM do arquivo <small>(só para DXF ou SHP sem .prj)</small> <select id="zona"></select></label>
+  <p><small>Ou toque no mapa para analisar um ponto.</small></p>
+  <label>Raio do entorno <select id="raio">
+    <option value="500">500 m</option><option value="1000" selected>1 km</option><option value="2000">2 km</option><option value="3000">3 km</option>
+  </select></label>
+  <button id="bAnalisar" disabled>Analisar</button>
+</section>
+<p id="info" role="status">Abra o arquivo do terreno ou toque no mapa. Funciona em todo o Brasil, com dados do Censo 2022 (IBGE).</p>
+<div id="avisos"></div>
+<div id="mapa" class="mapa"></div>
+<div id="resultado"></div>
+<script type="module" src="/src/app/localizacao.js"></script>
+</body>
+</html>
