@@ -27,7 +27,7 @@ export function criarMapa(id,modo='satelite',comControles=true){
       'Satélite':camadas.satelite,
       'Ruas':camadas.ruas,
       'Fundo CAD':camadas.cad
-    }).addTo(mapa);
+    },null,{position:'topright'}).addTo(mapa);
     
     // Botão de localização
     L.control.locate({
