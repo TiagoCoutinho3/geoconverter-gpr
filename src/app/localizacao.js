@@ -6,6 +6,7 @@ import {criarMapa,salvar} from './mapa.js';
 import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase} from './comum.js';
 import {areaDeEstudo,analisar,localizacao} from '../engine/territorio/analise.js';
 import {setoresNaCaixa,FONTE_SETORES} from './ibge.js';
+import {buscarLogradouros} from './cnefe.js';
 import {obterContextoSocioeconomico,obterContextoSocioeconomicoUF} from './sidra.js';
 import {obterCustoM2UF} from './sinapi.js';
 import {criarSeletorMunicipio} from './seletor-municipio.js';
@@ -87,6 +88,16 @@ async function rodar(){
     let contextoSocioeconomico=null;
     let custoConstrucao=null;
     const avisosConsulta=[];
+
+    let logradouros=[];
+    if(!porEstado&&codigoMunicipio){
+      try{
+        const fc=await buscarLogradouros({codigoMunicipio,caixa:caixaConsulta,limite:10000});
+        logradouros=fc.features;
+      }catch(e){
+        avisosConsulta.push(`Logradouros CNEFE/Faces indisponíveis: ${e.message}`);
+      }
+    }
     
     if(porEstado){
       $('info').textContent=`Consultando dados socioeconômicos de ${municipioSelecionado.uf.sigla}…`;
@@ -113,7 +124,7 @@ async function rodar(){
       }
     }
     
-    mostrar(resultado,contextoSocioeconomico,custoConstrucao,{porMunicipio,porEstado,municipio:municipioSelecionado,setores});
+    mostrar(resultado,contextoSocioeconomico,custoConstrucao,{porMunicipio,porEstado,municipio:municipioSelecionado,setores,logradouros});
     mostrarAvisos($('avisos'),[...avisosBase,...avisosConsulta]);
     $('info').textContent=`Pronto: ${setores.length} setores ${porEstado?'do estado':porMunicipio?'do município':'consultados'} em ${num((performance.now()-t0)/1000,1)} s.`;
   }catch(e){$('info').textContent='Erro: '+e.message}
@@ -155,7 +166,7 @@ function analisarEstado(estado,setores,raio){
   return resultado;
 }
 
-function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null,{porMunicipio=false,porEstado=false,municipio=null,setores=[]}={}){
+function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null,{porMunicipio=false,porEstado=false,municipio=null,setores=[],logradouros=[]}={}){
   gSetores.clearLayers();
   const setoresMapa=porMunicipio?setores:r.entorno.setores;
   if(setoresMapa.length){
@@ -230,13 +241,22 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null,{porMunicipi
   
   const tituloEntorno=porMunicipio?(porEstado?`Estado: ${esc(municipio.uf.sigla)}`:`Município: ${esc(municipio.nome)} / ${esc(municipio.uf?.sigla)}`):`Entorno: raio de ${num(e.raio/1000,1)} km`;
   const avisoEntorno=porMunicipio
-    ?`Totais demográficos e domicílios por ${porEstado?'estado':'município'}: Censo 2022/IBGE; indicadores consultados via SIDRA. CNEFE e Grade Estatística não estão disponíveis nas fontes integradas neste projeto.`
+    ?`Totais demográficos e domicílios por ${porEstado?'estado':'município'}: Censo 2022/IBGE; indicadores consultados via SIDRA. A Grade Estatística não está integrada.`
     :`Estimativa: cada setor cortado pelo raio entra na proporção da área dele que fica dentro do raio, como se a população fosse espalhada por igual no setor. ${e.setoresSemRenda?`${e.setoresSemRenda} setores não têm renda divulgada pelo IBGE (sigilo) e ficaram fora da média de renda. `:''}Os limites são do Censo 2022 (IBGE) e não substituem os limites oficiais do município, o zoneamento nem o levantamento topográfico.`;
   const secaoSetores=porMunicipio
     ?`<p>${num(setores.length)} setores censitários ${porEstado?'do estado':'do município'} foram agregados nos indicadores abaixo.</p>`
     :`<h2 style="margin-top:12px">Setores censitários no terreno</h2><div class="tabela"><table><thead><tr><th>Setor</th><th>Situação</th><th>Bairro / distrito</th><th>% do terreno</th><th>Pessoas</th><th>Domicílios</th><th>Renda média</th></tr></thead><tbody>
       ${r.setores.map(s=>{const p=s.props;return`<tr><td>${esc(p.CD_SETOR)}</td><td>${esc(p.SITUACAO)}</td><td>${esc(p.NM_BAIRRO||p.NM_DIST)}</td><td class="n">${num(s.pct,1)}%</td><td class="n">${num(p.v0001)}</td><td class="n">${num(p.v0002)}</td><td class="n">${reais(p.renda?.[2])}</td></tr>`}).join('')}
     </tbody></table></div>`;
+  const logradourosPorSetor=new Map();
+  for(const f of logradouros){
+    const p=f.properties||{},setor=p.CD_SETOR,nomeLog=[p.NM_TIPO_LO||p.NM_TIP_LOG,p.NM_TITULO_LO||p.NM_TIT_LOG,p.NM_NOME_LO||p.NM_LOG||p.LOGRADOURO||p.NOME].filter(Boolean).join(' ');
+    if(!nomeLog)continue;
+    const key=setor||'Setor não informado';
+    if(!logradourosPorSetor.has(key))logradourosPorSetor.set(key,new Set());
+    logradourosPorSetor.get(key).add(String(nomeLog));
+  }
+  const secaoLogradouros=logradourosPorSetor.size?`<section><h2>Logradouros oficiais por setor</h2><div class="tabela"><table><thead><tr><th>Setor censitário</th><th>Logradouros</th></tr></thead><tbody>${[...logradourosPorSetor].map(([setor,nomes])=>`<tr><td>${esc(setor)}</td><td>${[...nomes].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(esc).join('; ')}</td></tr>`).join('')}</tbody></table></div><p><small>Fonte: GeoPackage municipal do IBGE (CNEFE/Faces de Logradouros).</small></p></section>`:'';
   $('resultado').innerHTML=`
   <section><h2>Ficha de localização</h2><div class="tabela"><table><tbody>
     ${loc.map(l=>`<tr><th>${l.rotulo}</th><td>${linhaLoc(l)}</td></tr>`).join('')}
@@ -245,6 +265,7 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null,{porMunicipi
     <tr><th>Coordenada central</th><td>${num(lat,6)}, ${num(lon,6)} (SIRGAS 2000)</td></tr>
   </tbody></table></div>
   ${secaoSetores}</section>
+  ${secaoLogradouros}
   <section><h2>${tituloEntorno}</h2>
   <div class="indicadores">
     <div><b>${num(e.populacao)}</b><span>pessoas (${porMunicipio?`Censo ${porEstado?'estadual':'municipal'}`:'estimativa'})</span></div>

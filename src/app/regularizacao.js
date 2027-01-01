@@ -7,15 +7,17 @@ import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase} from './comum.js';
 import {feicoesSimples,primeiraCoord} from '../engine/core/feature.js';
 import {zonaDaLongitude,ZONAS} from '../engine/core/crs.js';
 import {buscarImoveis} from '../engine/cadastro/fontes.js';
+import {buscarLogradouros} from './cnefe.js';
 import {criarSeletorMunicipio} from './seletor-municipio.js';
 import {comCarregamento} from './loading.js';
 
 const mapa=criarMapa('mapa','satelite',true);
-const gAlvo=L.layerGroup().addTo(mapa),gResultado=L.featureGroup().addTo(mapa),gPonto=L.layerGroup().addTo(mapa);
+const gAlvo=L.layerGroup().addTo(mapa),gResultado=L.featureGroup().addTo(mapa),gPonto=L.layerGroup().addTo(mapa),gCnefe=L.layerGroup();
 preencherZonas($('zona'));
 
 let geometria=null,geometriaRaio=null,modoConsulta='raio',municipioSelecionado=null,seletorMunicipio=null; // GeoJSON geometry usada na busca
 let resultados={sigef:[],car:[]};
+let logradouros={type:'FeatureCollection',features:[]};
 let paginaResultados=0;
 const ITENS_POR_PAGINA=100;
 const esc=s=>String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
@@ -102,15 +104,23 @@ async function buscar(){
   mostrarAvisos($('avisos'),[]);paginaResultados=0;
   try{
     const raio=+$('raio').value;
-    const r=await buscarImoveis(geometria,{
+    const consultaImoveis=buscarImoveis(geometria,{
       raio,maxFeatures:500,
       ...(modoConsulta==='municipio'?{
         uf:municipioSelecionado.uf.sigla,
         ...(municipioSelecionado.tipo==='estado'?{ufId:municipioSelecionado.codigoUF}:{municipioId:municipioSelecionado.codigo}),
       }:{}),
     });
+    let avisoCnefe='';
+    const consultaLogradouros=$('mostrarLogradouros').checked&&modoConsulta==='municipio'&&municipioSelecionado?.tipo==='municipio'
+      ?buscarLogradouros({codigoMunicipio:municipioSelecionado.codigo,caixa:(()=>{const b=L.geoJSON(municipioSelecionado.limite).getBounds();return[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()]})()})
+        .catch(e=>{avisoCnefe=`Logradouros IBGE indisponíveis: ${e.message}`;return{type:'FeatureCollection',features:[]}})
+      :Promise.resolve({type:'FeatureCollection',features:[]});
+    const [r,fcLogradouros]=await Promise.all([consultaImoveis,consultaLogradouros]);
+    logradouros=fcLogradouros;
+    desenharLogradouros();
     resultados={sigef:r.sigef,car:r.car};
-    mostrarAvisos($('avisos'),r.avisos);
+    mostrarAvisos($('avisos'),[...r.avisos,...(avisoCnefe?[avisoCnefe]:[])]);
     desenharResultados();
     const total=r.sigef.length+r.car.length;
     if(total)$('info').textContent=`${total} imóvel(is) encontrado(s)${modoConsulta==='municipio'?` em ${municipioSelecionado.tipo==='estado'?'Estado ':''}${municipioSelecionado.nome} / ${municipioSelecionado.uf.sigla}`:''}: ${r.sigef.length} SIGEF, ${r.car.length} CAR.`;
@@ -120,6 +130,24 @@ async function buscar(){
     renderTabela();
   }catch(e){$('info').textContent='Erro: '+e.message}
 }
+
+function desenharLogradouros(){
+  gCnefe.clearLayers();
+  if(!logradouros.features.length)return;
+  L.geoJSON(logradouros,{
+    style:{color:'#ff6b6b',weight:2,opacity:.85},
+    pointToLayer:(_f,latlng)=>L.circleMarker(latlng,{radius:4,color:'#ff6b6b',fillOpacity:.8}),
+    onEachFeature:(f,l)=>{
+      const p=f.properties||{},nome=[p.NM_TIPO_LO||p.NM_TIP_LOG,p.NM_TITULO_LO||p.NM_TIT_LOG,p.NM_NOME_LO||p.NM_LOG||p.LOGRADOURO||p.NOME].filter(Boolean).join(' ');
+      if(nome)l.bindPopup(`<b>Logradouro:</b> ${esc(nome)}`);
+    },
+  }).addTo(gCnefe);
+}
+
+$('mostrarLogradouros').onchange=()=>{
+  if($('mostrarLogradouros').checked)gCnefe.addTo(mapa);
+  else mapa.removeLayer(gCnefe);
+};
 
 function desenharResultados(){
   gResultado.clearLayers();
@@ -245,7 +273,7 @@ document.querySelectorAll('input[name="modoConsulta"]').forEach(input=>input.onc
   $('entradaRaio').hidden=porMunicipio;
   $('raio').closest('label').hidden=porMunicipio;
   seletorMunicipio?.mostrar(porMunicipio);
-  resultados={sigef:[],car:[]};paginaResultados=0;gResultado.clearLayers();$('resultado').innerHTML='';
+  resultados={sigef:[],car:[]};logradouros={type:'FeatureCollection',features:[]};desenharLogradouros();paginaResultados=0;gResultado.clearLayers();gCnefe.clearLayers();$('resultado').innerHTML='';
   if(porMunicipio){
     if(municipioSelecionado){
       geometria=geometriaDePoligonos(poligonosDe(municipioSelecionado.limite));
@@ -269,7 +297,7 @@ document.querySelectorAll('input[name="modoConsulta"]').forEach(input=>input.onc
 criarSeletorMunicipio($('seletorMunicipio'),mapa,m=>{
   municipioSelecionado=m;
   if(modoConsulta!=='municipio')return;
-  resultados={sigef:[],car:[]};paginaResultados=0;gResultado.clearLayers();$('resultado').innerHTML='';
+  resultados={sigef:[],car:[]};logradouros={type:'FeatureCollection',features:[]};desenharLogradouros();paginaResultados=0;gResultado.clearLayers();$('resultado').innerHTML='';
   if(!m){
     geometria=null;gAlvo.clearLayers();$('bBuscar').disabled=true;
     $('info').textContent='Selecione um estado e um município ou a UF inteira para buscar imóveis.';

@@ -29,6 +29,8 @@ npm test         # testes automáticos (Vitest)
 npm run build    # gera a versão de produção em dist/
 ```
 
+As Faces de Logradouros do IBGE são buscadas sob demanda por UF e filtradas para o município escolhido. A leitura e conversão para GeoJSON usam `shpjs`, já incluído nas dependências. O Vite e a Vercel encaminham os ZIPs ao servidor geoftp do IBGE; não é necessário gerar nem publicar arquivos municipais.
+
 A Vercel roda `npm run build` e publica `dist/` (ver `vercel.json`).
 
 ## Estrutura
