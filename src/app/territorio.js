@@ -27,6 +27,10 @@ export async function obterMalhaMunicipio(codigoMunicipio){
   return jsonDaApi(`${IBGE_API}/municipios/${encodeURIComponent(codigoMunicipio)}?formato=application/vnd.geo+json&qualidade=intermediaria`);
 }
 
+export async function obterMalhaEstado(codigoUF){
+  return jsonDaApi(`${IBGE_API}/estados/${encodeURIComponent(codigoUF)}?formato=application/vnd.geo+json&qualidade=intermediaria`);
+}
+
 // Carregar contorno dos estados do Brasil
 export async function carregarEstados(mapa){
   if(camadaEstados){

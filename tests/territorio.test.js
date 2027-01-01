@@ -1,7 +1,10 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi,afterEach} from 'vitest';
 import {geomGpkg,buscarRtree} from '../src/engine/territorio/gpkg.js';
 import {analisar,areaDeEstudo,localizacao,areaMulti,circulo} from '../src/engine/territorio/analise.js';
 import {geoParaUtm,utmParaGeo} from '../src/engine/core/crs.js';
+import {obterMalhaEstado} from '../src/app/territorio.js';
+
+vi.mock('leaflet',()=>({default:{}}));
 
 function blobGpkg(aneis,le=true){
   const pts=aneis.reduce((t,a)=>t+a.length,0),n=8+32+18+4*aneis.length+16*pts;
@@ -26,6 +29,18 @@ describe('GeoPackage',()=>{
     const ids=await buscarRtree(async n=>{lidos.push(n);return nos[n]},[0.5,0.5,5.5,5.5]);
     expect(ids).toEqual([11,12]);
     expect(lidos).not.toContain(3);
+  });
+});
+
+describe('malha estadual do IBGE',()=>{
+  afterEach(()=>vi.unstubAllGlobals());
+  it('carrega o limite estadual em GeoJSON pelo código da UF',async()=>{
+    const limite={type:'FeatureCollection',features:[]};
+    const fetchMock=vi.fn(async()=>({ok:true,json:async()=>limite}));
+    vi.stubGlobal('fetch',fetchMock);
+    await expect(obterMalhaEstado(33)).resolves.toBe(limite);
+    expect(fetchMock.mock.calls[0][0]).toContain('/malhas/estados/33?');
+    expect(fetchMock.mock.calls[0][0]).toContain('formato=application/vnd.geo+json');
   });
 });
 
@@ -66,8 +81,8 @@ describe('análise territorial',()=>{
     // Verificar que os novos campos existem
     expect(e.taxaVacancia).toBeDefined();
     expect(e.mediaMoradores).toBeDefined();
-    expect(e.proporcaoPermanentes).toBeDefined();
-    expect(e.proporcaoImprovisados).toBeDefined();
+    expect(e.proporcaoParticulares).toBeDefined();
+    expect(e.proporcaoColetivos).toBeDefined();
     expect(e.domiciliosVagos).toBeDefined();
     expect(e.domiciliosOcasional).toBeDefined();
     
@@ -87,8 +102,8 @@ describe('análise territorial',()=>{
     }
     
     // Proporções devem somar 100% (ou ser null se não houver dados)
-    if(e.proporcaoPermanentes!=null&&e.proporcaoImprovisados!=null){
-      expect(e.proporcaoPermanentes+e.proporcaoImprovisados).toBeCloseTo(100,1);
+    if(e.proporcaoParticulares!=null&&e.proporcaoColetivos!=null){
+      expect(e.proporcaoParticulares+e.proporcaoColetivos).toBeCloseTo(100,1);
     }
   });
 

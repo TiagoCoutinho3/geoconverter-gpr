@@ -114,6 +114,23 @@ describe('buscarSigef (fetch mockado)',()=>{
       expect(params.has('BBOX')).toBe(false);
     }
   });
+  it('consulta imóveis SIGEF por UF, filtra o código estadual e pagina sem BBOX',async()=>{
+    const geo={type:'Polygon',coordinates:[[[-44.10,-22.51],[-44.09,-22.51],[-44.09,-22.50],[-44.10,-22.50],[-44.10,-22.51]]]};
+    const feat=(id,uf_id)=>({type:'Feature',id,properties:{codigo_imovel:id,uf_id},geometry:{type:'Polygon',coordinates:[[[-44.099,-22.509],[-44.098,-22.509],[-44.098,-22.508],[-44.099,-22.508],[-44.099,-22.509]]]}});
+    const fetchMock=vi.fn(async url=>{
+      const start=new URL(url).searchParams.get('startIndex');
+      return{ok:true,json:async()=>({type:'FeatureCollection',features:start==='2'?[]:[feat('RJ',33),feat('SP',35)]})};
+    });
+    vi.stubGlobal('fetch',fetchMock);
+    const r=await buscarSigef(geo,{ufId:33,maxFeatures:2});
+    expect(r.map(i=>i.codigo)).toEqual(['RJ']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for(const [url] of fetchMock.mock.calls){
+      const params=new URL(url).searchParams;
+      expect(params.get('CQL_FILTER')).toBe('uf_id=33');
+      expect(params.has('BBOX')).toBe(false);
+    }
+  });
   it('filtra CAR pelo código IBGE do município e pelo polígono',async()=>{
     const geo={type:'Polygon',coordinates:[[[-44.10,-22.51],[-44.09,-22.51],[-44.09,-22.50],[-44.10,-22.50],[-44.10,-22.51]]]};
     const feat=(id,codigo)=>({type:'Feature',properties:{cod_imovel:id,cod_municipio_ibge:codigo},geometry:{type:'Polygon',coordinates:[[[-44.099,-22.509],[-44.098,-22.509],[-44.098,-22.508],[-44.099,-22.508],[-44.099,-22.509]]]}});
@@ -123,6 +140,18 @@ describe('buscarSigef (fetch mockado)',()=>{
     expect(r.map(i=>i.codigo)).toEqual(['A']);
     const params=new URL(fetchMock.mock.calls[0][0]).searchParams;
     expect(params.get('CQL_FILTER')).toBe('cod_municipio_ibge=3301709');
+    expect(params.has('BBOX')).toBe(false);
+  });
+  it('consulta CAR na camada estadual selecionada e filtra pelo limite da UF',async()=>{
+    const geo={type:'Polygon',coordinates:[[[-44.10,-22.51],[-44.09,-22.51],[-44.09,-22.50],[-44.10,-22.50],[-44.10,-22.51]]]};
+    const feat={type:'Feature',properties:{cod_imovel:'RJ-ESTADO',uf:'RJ'},geometry:{type:'Polygon',coordinates:[[[-44.099,-22.509],[-44.098,-22.509],[-44.098,-22.508],[-44.099,-22.508],[-44.099,-22.509]]]}};
+    const fetchMock=vi.fn(async()=>({ok:true,json:async()=>({type:'FeatureCollection',features:[feat]})}));
+    vi.stubGlobal('fetch',fetchMock);
+    const r=await buscarCar(geo,{uf:'RJ',ufId:33});
+    expect(r.map(i=>i.codigo)).toEqual(['RJ-ESTADO']);
+    const params=new URL(fetchMock.mock.calls[0][0]).searchParams;
+    expect(params.get('typeName')).toBe('sicar:sicar_imoveis_rj');
+    expect(params.has('CQL_FILTER')).toBe(false);
     expect(params.has('BBOX')).toBe(false);
   });
 });

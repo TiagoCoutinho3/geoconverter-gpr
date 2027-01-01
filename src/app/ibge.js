@@ -24,15 +24,34 @@ function renda(mun){
   return rendas.get(mun);
 }
 
+async function mapLimit(items,limit,fn){
+  const out=new Array(items.length);
+  let cursor=0;
+  await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{
+    while(cursor<items.length){
+      const index=cursor++;
+      out[index]=await fn(items[index]);
+    }
+  }));
+  return out;
+}
+
 // Setores cuja caixa envolvente cruza [lonMin,latMin,lonMax,latMax].
-export async function setoresNaCaixa(caixa,codigoMunicipio){
+export async function setoresNaCaixa(caixa,codigoMunicipio,codigoUF){
   const {w,tabela}=await abrir();
   const ids=await buscarRtree(async n=>(await w.db.query(`select data from "rtree_${tabela}_geom_node" where nodeno=?`,[n]))[0].data,caixa);
   if(!ids.length)return [];
-  const linhas=await w.db.query(`select ${CAMPOS},geom from "${tabela}" where id in (${ids.join(',')})`);
-  const selecionadas=linhas.filter(({CD_MUN})=>codigoMunicipio==null||String(CD_MUN)===String(codigoMunicipio));
-  return Promise.all(selecionadas.map(async({geom,...props})=>{
+  const filtros=[],parametros=[];
+  if(codigoMunicipio!=null){filtros.push('CD_MUN=?');parametros.push(String(codigoMunicipio))}
+  if(codigoUF!=null){filtros.push('CD_UF=?');parametros.push(String(codigoUF))}
+  const sufixo=filtros.length?` and ${filtros.join(' and ')}`:'';
+  const linhas=[];
+  for(let inicio=0;inicio<ids.length;inicio+=500){
+    const lote=ids.slice(inicio,inicio+500);
+    linhas.push(...await w.db.query(`select ${CAMPOS},geom from "${tabela}" where id in (${lote.join(',')})${sufixo}`,parametros));
+  }
+  return mapLimit(linhas,12,async({geom,...props})=>{
     const r=await renda(String(props.CD_MUN));
     return {props:{...props,renda:r[String(props.CD_SETOR).slice(7)]??null},geometry:geomGpkg(geom)};
-  }));
+  });
 }

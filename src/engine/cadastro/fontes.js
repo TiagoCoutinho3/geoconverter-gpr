@@ -114,30 +114,40 @@ async function buscarFeicoes(urlDaPagina,maxFeatures,paginar){
 }
 
 // Busca no SIGEF/INCRA. Retorna itens normalizados.
-export async function buscarSigef(geometria,{raio=5000,maxFeatures=500,municipioId}={}){
-  const alvo=alvoUtm(geometria,raio);
-  const tolerancia=municipioId!=null?0:geometria.type==='Point'?0:Math.max(raio,TOLERANCIA_CONFRONTANTE);
-  const cqlFilter=municipioId==null?undefined:`municipio_id=${Number(municipioId)}`;
+export async function buscarSigef(geometria,{raio=5000,maxFeatures=500,municipioId,ufId}={}){
+  const alvo=ufId==null?alvoUtm(geometria,raio):null;
+  const filtroTerritorio=municipioId!=null||ufId!=null;
+  const tolerancia=filtroTerritorio?0:geometria.type==='Point'?0:Math.max(raio,TOLERANCIA_CONFRONTANTE);
+  const cqlFilter=municipioId!=null?`municipio_id=${Number(municipioId)}`:ufId!=null?`uf_id=${Number(ufId)}`:undefined;
   const feicoes=await buscarFeicoes(startIndex=>urlWfsGetFeature({
-    base:WFS_SIGEF,typeName:CAMADA_SIGEF,bbox:municipioId==null?bboxWgs84(alvo,tolerancia):undefined,cqlFilter,maxFeatures,
-    startIndex:municipioId==null?undefined:startIndex,
-  }),maxFeatures,municipioId!=null);
-  return feicoes.filter(f=>(municipioId==null||String(f.properties?.municipio_id)===String(municipioId))&&intersecta(alvo,f.geometry,tolerancia)).map(normalizarSigef);
+    base:WFS_SIGEF,typeName:CAMADA_SIGEF,bbox:filtroTerritorio?undefined:bboxWgs84(alvo,tolerancia),cqlFilter,maxFeatures,
+    startIndex:filtroTerritorio?startIndex:undefined,
+  }),maxFeatures,filtroTerritorio);
+  // Com ufId, SIGEF/CAR já restringem à UF; recortar cada imóvel contra o estado inteiro seria redundante.
+  return feicoes.filter(f=>
+    (municipioId==null||String(f.properties?.municipio_id)===String(municipioId))&&
+    (ufId==null||String(f.properties?.uf_id)===String(ufId))&&
+    (ufId!=null||intersecta(alvo,f.geometry,tolerancia))
+  ).map(normalizarSigef);
 }
 
 // Busca no CAR/SICAR. `uf` = sigla ('RJ') ou id IBGE; se omitida, usa a do centroide via aproximacao por longitude.
 // Simplificacao: CAR exige camada por UF; derivamos a UF pelo municipioId mais proximo nao e possivel sem tabela.
 // Portanto o chamador (app) informa a UF; se nao souber, tenta a UF do ponto via tabela IBGE embutida simples por longitude.
-export async function buscarCar(geometria,{uf,raio=5000,maxFeatures=500,municipioId}={}){
+export async function buscarCar(geometria,{uf,raio=5000,maxFeatures=500,municipioId,ufId}={}){
   if(!uf)throw new Error('UF necessária para consultar o CAR/SICAR');
-  const alvo=alvoUtm(geometria,raio);
-  const tolerancia=municipioId!=null?0:geometria.type==='Point'?0:Math.max(raio,TOLERANCIA_CONFRONTANTE);
+  const alvo=ufId==null?alvoUtm(geometria,raio):null;
+  const filtroTerritorio=municipioId!=null||ufId!=null;
+  const tolerancia=filtroTerritorio?0:geometria.type==='Point'?0:Math.max(raio,TOLERANCIA_CONFRONTANTE);
   const cqlFilter=municipioId==null?undefined:`cod_municipio_ibge=${Number(municipioId)}`;
   const feicoes=await buscarFeicoes(startIndex=>urlWfsGetFeature({
-    base:WFS_CAR,typeName:camadaCar(uf),bbox:municipioId==null?bboxWgs84(alvo,tolerancia):undefined,cqlFilter,maxFeatures,
-    startIndex:municipioId==null?undefined:startIndex,
-  }),maxFeatures,municipioId!=null);
-  return feicoes.filter(f=>(municipioId==null||String(f.properties?.cod_municipio_ibge)===String(municipioId))&&intersecta(alvo,f.geometry,tolerancia)).map(normalizarCar);
+    base:WFS_CAR,typeName:camadaCar(uf),bbox:filtroTerritorio?undefined:bboxWgs84(alvo,tolerancia),cqlFilter,maxFeatures,
+    startIndex:filtroTerritorio?startIndex:undefined,
+  }),maxFeatures,filtroTerritorio);
+  return feicoes.filter(f=>
+    (municipioId==null||String(f.properties?.cod_municipio_ibge)===String(municipioId))&&
+    (ufId!=null||intersecta(alvo,f.geometry,tolerancia))
+  ).map(normalizarCar);
 }
 
 // UF aproximada por longitude/latitude. Suficiente para escolher a camada CAR
@@ -169,13 +179,13 @@ export function ufAproximada(lon,lat){
 }
 // Orquestra SIGEF + CAR. Retorna {sigef:[], car:[], avisos:[]}.
 // `uf` opcional (sigla); se omitida, estima por ufAproximada do centroide.
-export async function buscarImoveis(geometria,{raio=5000,uf,maxFeatures=500,municipioId}={}){
+export async function buscarImoveis(geometria,{raio=5000,uf,maxFeatures=500,municipioId,ufId}={}){
   const avisos=[],sigef=[],car=[];
   const c=centroideGeo(geometria);
   const ufFinal=(uf||ufAproximada(c[0],c[1])).toUpperCase();
-  try{sigef.push(...await buscarSigef(geometria,{raio,maxFeatures,municipioId}))}
+  try{sigef.push(...await buscarSigef(geometria,{raio,maxFeatures,municipioId,ufId}))}
   catch(e){avisos.push(`SIGEF/INCRA indisponível: ${e.message}`)}
-  try{car.push(...await buscarCar(geometria,{uf:ufFinal,raio,maxFeatures,municipioId}))}
+  try{car.push(...await buscarCar(geometria,{uf:ufFinal,raio,maxFeatures,municipioId,ufId}))}
   catch(e){avisos.push(`CAR/SICAR (${ufFinal}) indisponível: ${e.message}`)}
   return{sigef,car,avisos};
 }

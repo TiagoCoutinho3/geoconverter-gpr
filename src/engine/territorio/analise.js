@@ -71,15 +71,15 @@ export function analisar(estudo,setores,{raio=1000}={}){
   // Campos v0008 e v0009 podem não existir no GeoPackage - usar 0 como fallback
   const domiciliosVagos=soma('v0008')||0;
   const domiciliosOcasional=soma('v0009')||0;
-  const domiciliosPermanentes=soma('v0003');
-  const domiciliosImprovisados=soma('v0004');
+  const domiciliosParticulares=soma('v0003');
+  const domiciliosColetivos=soma('v0004');
   const moradoresPermanentes=soma('v0005');
   const moradoresImprovisados=soma('v0006');
   
   const taxaVacancia=domicilios>0?((domiciliosVagos+domiciliosOcasional)/domicilios)*100:null;
   const mediaMoradores=domiciliosOcupados>0?moradoresPermanentes/domiciliosOcupados:null;
-  const proporcaoPermanentes=domicilios>0?(domiciliosPermanentes/domicilios)*100:null;
-  const proporcaoImprovisados=domicilios>0?(domiciliosImprovisados/domicilios)*100:null;
+  const proporcaoParticulares=domicilios>0?(domiciliosParticulares/domicilios)*100:null;
+  const proporcaoColetivos=domicilios>0?(domiciliosColetivos/domicilios)*100:null;
   
   return {
     zona,
@@ -90,8 +90,8 @@ export function analisar(estudo,setores,{raio=1000}={}){
       populacao,domicilios,domiciliosOcupados,
       densidade:populacao/(areaCirc/1e6),
       responsaveis:resp,rendaMedia:resp?rendaTot/resp:null,setoresSemRenda,
-      taxaVacancia,mediaMoradores,proporcaoPermanentes,proporcaoImprovisados,
-      domiciliosVagos,domiciliosOcasional,domiciliosPermanentes,domiciliosImprovisados,
+      taxaVacancia,mediaMoradores,proporcaoParticulares,proporcaoColetivos,
+      domiciliosVagos,domiciliosOcasional,domiciliosParticulares,domiciliosColetivos,
       moradoresPermanentes,moradoresImprovisados,
     },
   };

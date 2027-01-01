@@ -143,14 +143,9 @@ export async function consultarMultiplosAgregados(codigoMunicipio,agregados,ano=
   return resultados;
 }
 
-/**
- * Obtém contexto socioeconômico completo de um município
- * @param {string} codigoMunicipio - Código IBGE do município
- * @returns {Promise<Object>} Contexto socioeconômico
- */
-export async function obterContextoSocioeconomico(codigoMunicipio){
+async function obterContextoSocioeconomicoLocalidade(localidade){
   const agregados=['DOMICILIOS_TOTAL','DOMICILIOS_OCUPADOS','DOMICILIOS_VAGOS','DOMICILIOS_OCASIONAL','MORADORES_OCUPADOS','MEDIA_MORADORES'];
-  const dados=await consultarMultiplosAgregados(codigoMunicipio,agregados);
+  const dados=await consultarMultiplosAgregados(localidade,agregados);
   
   // Calcular indicadores derivados
   const total=dados.DOMICILIOS_TOTAL?.valor||0;
@@ -173,4 +168,22 @@ export async function obterContextoSocioeconomico(codigoMunicipio){
       densidadeDomiciliar:ocupados>0?moradores/ocupados:null
     }
   };
+}
+
+/**
+ * Obtém contexto socioeconômico completo de um município.
+ * @param {string} codigoMunicipio - Código IBGE do município
+ * @returns {Promise<Object>} Contexto socioeconômico
+ */
+export function obterContextoSocioeconomico(codigoMunicipio){
+  return obterContextoSocioeconomicoLocalidade(codigoMunicipio);
+}
+
+/**
+ * Obtém contexto socioeconômico completo de uma UF.
+ * @param {string|number} codigoUF - Código IBGE da UF (2 dígitos)
+ * @returns {Promise<Object>} Contexto socioeconômico
+ */
+export function obterContextoSocioeconomicoUF(codigoUF){
+  return obterContextoSocioeconomicoLocalidade(`N3[${codigoUF}]`);
 }
