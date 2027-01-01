@@ -1,0 +1,39 @@
+h2{font-size:1.15rem;margin:0 0 8px;color:var(--ac)}
+label.chk{display:flex;align-items:center;gap:8px}
+input:not([type=checkbox]):not([type=file]),select,textarea{box-sizing:border-box;width:100%;padding:6px;border:1px solid var(--ln);background:var(--card);color:var(--fg)}
+button{cursor:pointer}
+button.sec{background:var(--card);color:var(--ac);border:2px solid var(--ac);margin-top:6px}
+.linha{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:480px){.linha,.barra{grid-template-columns:1fr}}
+.dica{font-size:.85rem;color:#4a5f87;margin:4px 0}
+code{background:#eef3fb;padding:0 3px;border-radius:3px}
+.rolavel{max-height:280px;overflow:auto;border:1px solid var(--ln)}
+.rolavel table{border-collapse:collapse;width:100%;font-size:.85rem}
+.rolavel th,.rolavel td{padding:4px 6px;border:1px solid var(--ln);text-align:left;white-space:nowrap}
+.rolavel th{position:sticky;top:0;background:var(--ac);color:#fff}
+.rolavel td input{width:7em;padding:2px 4px}
+.rolavel td.n{text-align:right;font-variant-numeric:tabular-nums}
+.rolavel tr.sel{background:#e6efff}
+#avisos p{margin:6px 0;padding:8px 12px;background:#fff7d6;border-left:4px solid #c99a00;font-size:.9rem}
+#avisos p.ok{background:#e7f6ea;border-color:#2e9b4a}
+#bDetectar{margin-top:8px}
+.topo{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.topo button{width:auto;padding:8px 12px}
+.folha{background:#e9eef7;padding:8px;text-align:center}
+.folha svg{width:100%;max-width:520px;height:auto;box-shadow:0 1px 6px rgba(0,0,0,.25);background:#fff}
+.abas{display:flex;gap:4px;margin-bottom:8px}
+.abas button{background:var(--card);color:var(--fg);border:2px solid var(--ac);padding:10px 6px}
+.abas button[aria-pressed=true]{background:var(--ac);color:var(--card)}
+#geral svg{width:100%;height:auto;max-height:70vh;border:1px solid var(--ln);background:#fafcff;touch-action:manipulation}
+#geral path.lote{cursor:pointer;stroke:var(--ac);stroke-width:.25;vector-effect:non-scaling-stroke}
+#geral path.lote:hover{fill-opacity:.9}
+#geral path.lote.atual{stroke:#d9261c;stroke-width:2.2}
+.barra{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.mini{background:var(--card);border:1px solid var(--ln);padding:4px;font-size:.78rem;cursor:pointer;min-height:230px}
+.mini.atual{outline:3px solid #3b6fc4}
+.mini .cab{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+.mini .cab input{width:auto}
+.mini svg{width:100%;height:auto;display:block}
+#progresso{min-height:1.4em;font-size:.9rem}
+#quadras .q{display:grid;grid-template-columns:5em 1fr;gap:8px;align-items:center;padding:2px 0;font-size:.9rem}

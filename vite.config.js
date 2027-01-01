@@ -14,6 +14,7 @@ export default defineConfig({
         'dividir-terreno':'dividir-terreno.html',
         empolamento:'empolamento.html',
         'plano-voo':'plano-voo.html',
+        detalhador:'detalhador/index.html',
       },
     },
   },

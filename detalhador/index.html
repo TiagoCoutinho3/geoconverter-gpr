@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Detalhador de lotes</title>
+</head>
+<body>
+<header>
+  <div><h1>Detalhador de lotes</h1><p><a href="/" style="color:inherit">← Central de geoprocessamento</a></p></div>
+</header>
+
+<section id="s1">
+  <h2>1. Arquivo DXF</h2>
+  <label>DXF em texto do loteamento <input type="file" id="arq" accept=".dxf"></label>
+  <button id="bExemplo" class="sec">Usar DXF de exemplo (fictício)</button>
+</section>
+<p id="info" role="status">Escolha um arquivo DXF em texto ou carregue o exemplo fictício.</p>
+
+<section id="s2" hidden>
+  <h2>2. Camadas</h2>
+  <p class="dica">Marque o que é <b>contorno dos lotes</b> (linhas e arcos), a camada dos <b>números</b> dos lotes e o que entra no <b>croqui</b>.</p>
+  <div id="camadas" class="rolavel"></div>
+  <div class="linha">
+    <label>Vão aceito (m) <input type="number" id="tol" value="0.05" min="0.001" step="0.01"></label>
+    <label>Área mínima (m²) <input type="number" id="areaMin" value="5" min="0" step="1"></label>
+  </div>
+  <button id="bDetectar">Detectar lotes</button>
+  <div id="avisos"></div>
+</section>
+
+<div id="dir" hidden>
+  <section class="previa">
+    <div class="topo"><b id="tituloPrevia">Folha</b>
+      <span class="botoes">
+        <button id="bPdf">Baixar PDF do lote</button>
+      </span>
+    </div>
+    <div id="previa" class="folha"></div>
+  </section>
+
+  <section>
+    <div class="abas">
+      <button id="aGeral" aria-pressed="true">Visão geral</button>
+      <button id="aFolhas" aria-pressed="false">Todas as folhas</button>
+      <button id="aTabela" aria-pressed="false">Tabela</button>
+    </div>
+    <div id="pGeral"><div id="geral"></div><p class="dica">Clique num lote para ver a folha. Pontos vermelhos: número sem polígono fechado.</p></div>
+    <div id="pFolhas" hidden>
+      <div class="barra">
+        <label class="chk"><input type="checkbox" id="selTodos"> Selecionar todas</label>
+        <label>Quadra <select id="filtroQuadra"></select></label>
+      </div>
+      <div id="grade" class="grade"></div>
+    </div>
+    <div id="pTabela" hidden><div id="tabela" class="rolavel"></div></div>
+  </section>
+
+  <section>
+    <h2>Baixar</h2>
+    <div class="ferr">
+      <button id="bZip">PDFs selecionados (.zip)</button>
+      <button id="bPdfUnico" class="sec">PDF único (selecionados)</button>
+      <button id="bCsv" class="sec">CSV (base do memorial)</button>
+    </div>
+    <p id="progresso" role="status"></p>
+  </section>
+</div>
+
+<section id="s3" hidden>
+  <h2>3. Texto e folha</h2>
+  <label>Loteamento <input id="loteamento" placeholder="ex.: RESIDENCIAL EXEMPLO"></label>
+  <label>Cidade / UF <input id="cidade" placeholder="ex.: CIDADE-UF"></label>
+  <label>Rua do lote <input id="rua" placeholder="vazio = detectar pelo desenho"></label>
+  <label>Texto descritivo
+    <textarea id="textoModelo" rows="4"></textarea></label>
+  <p class="dica">Use <code>{lote}</code> <code>{quadra}</code> <code>{loteamento}</code> <code>{rua}</code> <code>{cidade}</code>.</p>
+  <div class="linha">
+    <label>Escala da planta
+      <select id="escala"><option value="auto">Automática</option><option>50</option><option>100</option><option>125</option><option>150</option><option>200</option><option>250</option><option>300</option><option>500</option></select></label>
+    <label>Raio do círculo (mm) <input type="number" id="croquiRaio" value="4.5" min="1" step="0.5"></label>
+  </div>
+  <div class="linha">
+    <label>Giro do croqui (graus) <input id="croquiAngulo" value="auto" placeholder="auto"></label>
+    <label class="chk"><input type="checkbox" id="croquiGirar"> Girar 180°</label>
+  </div>
+  <label class="chk"><input type="checkbox" id="croquiRuas" checked> Nomes das ruas no croqui</label>
+  <label class="chk"><input type="checkbox" id="angulos"> Ângulos internos na planta</label>
+  <label class="chk"><input type="checkbox" id="usarTabela" checked> Usar a área do projeto quando informada</label>
+</section>
+
+<section id="s4" hidden>
+  <h2>4. Quadras</h2>
+  <p class="dica">Nome lido dos textos "QUADRA n". Edite se precisar.</p>
+  <div id="quadras"></div>
+</section>
+
+<section id="s5" hidden>
+  <h2>5. Áreas do projeto (opcional)</h2>
+  <p class="dica">Cole uma linha por lote: <code>quadra;lote;área</code> (ou <code>lote;área</code> se houver uma quadra só).</p>
+  <textarea id="areasTxt" rows="5" placeholder="13;1;279,03&#10;13;2;250,00"></textarea>
+  <button id="bAreas" class="sec">Aplicar áreas</button>
+  <p id="infoAreas"></p>
+</section>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
