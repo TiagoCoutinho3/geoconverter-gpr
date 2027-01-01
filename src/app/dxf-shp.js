@@ -10,6 +10,7 @@ import {area} from '../engine/geometry/polygon.js';
 import {analisarPoligonos as analisar} from '../engine/analysis/duplicates.js';
 import {shapefile,dbf,prjSirgasUtm} from '../engine/exporters/shp.js';
 import {utmSirgas} from '../engine/core/crs.js';
+import {comCarregamento} from './loading.js';
 
 const $=id=>document.getElementById(id);
 let ents=[],ignorados={},sel=new Set(),historico=[],visiveis=[];
@@ -104,19 +105,23 @@ $('mapa').addEventListener('pointerup',ev=>{
   visiveis.forEach(([e,c])=>{if(b.contains(c.getBounds?c.getBounds():c.getLatLng()))alternar(e,c,true)});
   botoes();
 },true);
-$('arq').onchange=async ev=>{
+$('arq').onchange=ev=>{
   const f=ev.target.files[0];if(!f)return;
-  const buf=await f.arrayBuffer();
-  const t=decodificarDxf(buf);
-  if(t===null){$('info').textContent='Este não é um DXF em texto. No AutoCAD, salve como DXF (ASCII).';return}
-  const lido=lerDxf(t),ocultas=lido.ocultas;ents=lido.entidades;ignorados=lido.ignorados;sel.clear();historico=[];
-  $('camadas').textContent='';
-  for(const c of [...new Set(ents.map(e=>e.camada))].sort()){
-    const l=document.createElement('label'),i=document.createElement('input');
-    i.type='checkbox';i.value=c;i.checked=!ocultas.has(c);i.onchange=()=>desenhar();
-    l.append(i,' '+c);$('camadas').append(l);
-  }
-  desenhar(true);
+  return comCarregamento($('info'),'Lendo e processando DXF…',async()=>{
+    try{
+      const buf=await f.arrayBuffer();
+      const t=decodificarDxf(buf);
+      if(t===null){$('info').textContent='Este não é um DXF em texto. No AutoCAD, salve como DXF (ASCII).';return}
+      const lido=lerDxf(t),ocultas=lido.ocultas;ents=lido.entidades;ignorados=lido.ignorados;sel.clear();historico=[];
+      $('camadas').textContent='';
+      for(const c of [...new Set(ents.map(e=>e.camada))].sort()){
+        const l=document.createElement('label'),i=document.createElement('input');
+        i.type='checkbox';i.value=c;i.checked=!ocultas.has(c);i.onchange=()=>desenhar();
+        l.append(i,' '+c);$('camadas').append(l);
+      }
+      desenhar(true);
+    }catch(e){$('info').textContent='Erro ao ler o DXF: '+e.message}
+  });
 };
 $('poli').onchange=$('txt').onchange=()=>desenhar();
 function aba(m){modo=m;$('aPol').setAttribute('aria-pressed',m==='pol');$('aTudo').setAttribute('aria-pressed',m==='tudo');desenhar(true)}
@@ -127,17 +132,23 @@ $('zona').onchange=()=>desenhar(true);
 function salvar(blob,nome){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();
 }
-$('soShp').onclick=()=>{
-  const [nome,tipo]=$('qual').value.split(','),lista=selecao()[nome];
-  if(!lista.length){$('info').textContent='Não há '+nome+' na seleção atual. Escolha outro conteúdo.';return}
-  salvar(new Blob([shapefile(lista,+tipo).shp]),nome+'.shp');
-};
-$('baixar').onclick=async()=>{
-  const z=new JSZip(),s=selecao(),prj=prjSirgasUtm(+$('zona').value);
-  for(const [nome,tipo] of [['poligonos',5],['linhas',3],['textos',1]]){
-    if(!s[nome].length)continue;
-    const {shp,shx}=shapefile(s[nome],tipo);
-    z.file(nome+'.shp',shp);z.file(nome+'.shx',shx);z.file(nome+'.dbf',dbf(s[nome]));z.file(nome+'.prj',prj);z.file(nome+'.cpg','UTF-8');
-  }
-  salvar(await z.generateAsync({type:'blob'}),'shapefile.zip');
-};
+$('soShp').onclick=()=>comCarregamento($('soShp'),'Gerando SHP…',()=>{
+  try{
+    const [nome,tipo]=$('qual').value.split(','),lista=selecao()[nome];
+    if(!lista.length){$('info').textContent='Não há '+nome+' na seleção atual. Escolha outro conteúdo.';return}
+    salvar(new Blob([shapefile(lista,+tipo).shp]),nome+'.shp');
+    $('info').textContent=`${nome}.shp gerado.`;
+  }catch(e){$('info').textContent='Erro ao gerar o SHP: '+e.message}
+});
+$('baixar').onclick=()=>comCarregamento($('baixar'),'Gerando shapefile ZIP…',async()=>{
+  try{
+    const z=new JSZip(),s=selecao(),prj=prjSirgasUtm(+$('zona').value);
+    for(const [nome,tipo] of [['poligonos',5],['linhas',3],['textos',1]]){
+      if(!s[nome].length)continue;
+      const {shp,shx}=shapefile(s[nome],tipo);
+      z.file(nome+'.shp',shp);z.file(nome+'.shx',shx);z.file(nome+'.dbf',dbf(s[nome]));z.file(nome+'.prj',prj);z.file(nome+'.cpg','UTF-8');
+    }
+    salvar(await z.generateAsync({type:'blob'}),'shapefile.zip');
+    $('info').textContent='shapefile.zip gerado.';
+  }catch(e){$('info').textContent='Erro ao gerar o ZIP: '+e.message}
+});

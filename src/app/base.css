@@ -11,6 +11,11 @@ label{display:block;padding:4px 0}
 select,input,button{font:inherit;max-width:100%}
 button{background:var(--ac);color:var(--card);border:0;padding:12px;width:100%}
 button:disabled{opacity:.4}
+[aria-busy=true]::before{content:"";display:inline-block;width:.85em;height:.85em;margin-inline-end:.55em;vertical-align:-.12em;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:loading-spin .75s linear infinite}
+button[aria-busy=true]{cursor:wait}
+button[aria-busy=true]:disabled{opacity:.85}
+@keyframes loading-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){[aria-busy=true]::before{animation-duration:1.5s}}
 header a{display:flex;color:inherit;text-decoration:none}
 header p{margin:4px 0 0;font-size:.9rem;opacity:.85}
 a{color:var(--ac)}

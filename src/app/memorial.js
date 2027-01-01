@@ -9,6 +9,7 @@ import {geoParaUtm,utmParaGeo,zonaDaLongitude,ZONAS} from '../engine/core/crs.js
 import {identificarLotes,textosLivres} from '../engine/identification/lot.js';
 import {memorial,textoMemorial,prepararDados,gms,num} from '../engine/reports/memorial.js';
 import {docxMemorial} from '../engine/exporters/memorial-docx.js';
+import {comCarregamento} from './loading.js';
 
 const mapa=criarMapa('mapa','satelite',true),grupo=L.layerGroup().addTo(mapa),marcas=L.layerGroup().addTo(mapa);
 const BASE={color:'#ffd400',weight:2,fillOpacity:.1},SEL={color:'#00e5ff',weight:4,fillOpacity:.25};
@@ -20,17 +21,18 @@ const esc=s=>String(s).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',
 async function carregar(){
   fcGeo=null;mostrarAvisos($('avisos'),[]);
   if(!$('arq').files.length)return;
-  $('info').textContent='Lendo…';
-  try{
-    const r=await lerEntrada($('arq'),zona());
-    if(r.formato!=='DXF'&&!r.avisos.some(a=>a.includes('projetadas'))){
-      const c=primeiraCoord(r.fc),z=c&&zonaDaLongitude(c[0]);
-      if(ZONAS.includes(z))$('zona').value=z;
-    }
-    fcGeo=r.fc;zonaLida=r.formato==='DXF'||r.avisos.some(a=>a.includes('projetadas'));
-    mostrarAvisos($('avisos'),r.avisos);
-    analisar();
-  }catch(e){$('info').textContent='Erro: '+e.message;limpar()}
+  return comCarregamento($('info'),'Lendo e processando arquivo…',async()=>{
+    try{
+      const r=await lerEntrada($('arq'),zona());
+      if(r.formato!=='DXF'&&!r.avisos.some(a=>a.includes('projetadas'))){
+        const c=primeiraCoord(r.fc),z=c&&zonaDaLongitude(c[0]);
+        if(ZONAS.includes(z))$('zona').value=z;
+      }
+      fcGeo=r.fc;zonaLida=r.formato==='DXF'||r.avisos.some(a=>a.includes('projetadas'));
+      mostrarAvisos($('avisos'),r.avisos);
+      analisar();
+    }catch(e){$('info').textContent='Erro: '+e.message;limpar()}
+  });
 }
 
 function limpar(){lotes=[];grupo.clearLayers();marcas.clearLayers();$('lote').innerHTML='';$('memorial').innerHTML='';['lote','bDocx','bTodos','bCsv'].forEach(id=>$(id).disabled=true)}
@@ -69,13 +71,22 @@ function mostrar(){
 
 const arquivo=s=>s.normalize('NFD').replace(/[^\w-]+/g,'_').slice(0,60);
 $('arq').onchange=carregar;
-$('zona').onchange=()=>zonaLida?carregar():analisar();
-$('min').onchange=analisar;
+$('zona').onchange=()=>zonaLida?carregar():comCarregamento($('info'),'Recalculando memorial…',async()=>analisar());
+$('min').onchange=()=>comCarregamento($('info'),'Recalculando lotes e memoriais…',async()=>analisar());
 $('lote').onchange=mostrar;
-$('bDocx').onclick=async()=>{const l=lotes[+$('lote').value];salvar(await docxMemorial([memo(l)],zona()),`memorial_${arquivo(l.nome)}.docx`)};
-$('bTodos').onclick=async()=>salvar(await docxMemorial(lotes.map(memo),zona()),`memoriais_${arquivo(nomeBase($('arq')))}.docx`);
-$('bCsv').onclick=()=>{
-  const linhas=['lote;vertice;n;e;azimute;distancia_m;confrontante'];
-  for(const l of lotes){const m=memo(l);m.lados.forEach(s=>{const v=m.vertices[s.de];linhas.push([l.nome,v.nome,num(v.n,3),num(v.e,3),gms(s.azimute),num(s.distancia,2),s.confrontante.nome].map(x=>`"${String(x).replace(/"/g,'""')}"`).join(';'))})}
-  salvar(new Blob(['\ufeff'+linhas.join('\r\n')],{type:'text/csv'}),`vertices_${arquivo(nomeBase($('arq')))}.csv`);
-};
+$('bDocx').onclick=()=>comCarregamento($('bDocx'),'Gerando memorial DOCX…',async()=>{
+  try{const l=lotes[+$('lote').value];salvar(await docxMemorial([memo(l)],zona()),`memorial_${arquivo(l.nome)}.docx`);$('info').textContent='Memorial DOCX gerado.'}
+  catch(e){$('info').textContent='Erro ao gerar o memorial: '+e.message}
+});
+$('bTodos').onclick=()=>comCarregamento($('bTodos'),'Gerando memoriais DOCX…',async()=>{
+  try{salvar(await docxMemorial(lotes.map(memo),zona()),`memoriais_${arquivo(nomeBase($('arq')))}.docx`);$('info').textContent='Memoriais DOCX gerados.'}
+  catch(e){$('info').textContent='Erro ao gerar os memoriais: '+e.message}
+});
+$('bCsv').onclick=()=>comCarregamento($('bCsv'),'Gerando CSV…',()=>{
+  try{
+    const linhas=['lote;vertice;n;e;azimute;distancia_m;confrontante'];
+    for(const l of lotes){const m=memo(l);m.lados.forEach(s=>{const v=m.vertices[s.de];linhas.push([l.nome,v.nome,num(v.n,3),num(v.e,3),gms(s.azimute),num(s.distancia,2),s.confrontante.nome].map(x=>`"${String(x).replace(/"/g,'""')}"`).join(';'))})}
+    salvar(new Blob(['\ufeff'+linhas.join('\r\n')],{type:'text/csv'}),`vertices_${arquivo(nomeBase($('arq')))}.csv`);
+    $('info').textContent='Arquivo CSV de vértices gerado.';
+  }catch(e){$('info').textContent='Erro ao gerar o CSV: '+e.message}
+});

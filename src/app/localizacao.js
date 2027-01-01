@@ -9,6 +9,7 @@ import {setoresNaCaixa,FONTE_SETORES} from './ibge.js';
 import {obterContextoSocioeconomico,obterContextoSocioeconomicoUF} from './sidra.js';
 import {obterCustoM2UF} from './sinapi.js';
 import {criarSeletorMunicipio} from './seletor-municipio.js';
+import {comCarregamento} from './loading.js';
 
 const mapa=criarMapa('mapa','satelite',true),gSetores=L.layerGroup().addTo(mapa),gTerreno=L.layerGroup().addTo(mapa);
 preencherZonas($('zona'));
@@ -22,18 +23,20 @@ const corRenda=r=>r==null?'#999':[...FAIXAS].reverse().find(([m])=>r>=m)[1];
 
 async function carregar(){
   if(!$('arq').files.length)return;
-  $('info').textContent='Lendo…';avisosEntrada=[];mostrarAvisos($('avisos'),[]);
-  try{
-    const r=await lerEntrada($('arq'),+$('zona').value);
-    estudo=areaDeEstudo(r.fc);nome=nomeBase($('arq'));
-    if(modoConsulta==='raio'){estudoRaio=estudo;nomeRaio=nome}
-    avisosEntrada=r.avisos;
-    mostrarAvisos($('avisos'),avisosEntrada);
-    if(!estudo)throw new Error('o arquivo não tem geometrias');
-    desenharEstudo();
-    $('info').textContent=estudo.poligono?'Terreno carregado. Toque em Analisar.':'O arquivo não tem polígono fechado: será analisado o ponto central. Toque em Analisar.';
-    $('bAnalisar').disabled=false;
-  }catch(e){$('info').textContent='Erro: '+e.message}
+  avisosEntrada=[];mostrarAvisos($('avisos'),[]);
+  return comCarregamento($('info'),'Lendo e processando arquivo…',async()=>{
+    try{
+      const r=await lerEntrada($('arq'),+$('zona').value);
+      estudo=areaDeEstudo(r.fc);nome=nomeBase($('arq'));
+      if(modoConsulta==='raio'){estudoRaio=estudo;nomeRaio=nome}
+      avisosEntrada=r.avisos;
+      mostrarAvisos($('avisos'),avisosEntrada);
+      if(!estudo)throw new Error('o arquivo não tem geometrias');
+      desenharEstudo();
+      $('info').textContent=estudo.poligono?'Terreno carregado. Toque em Analisar.':'O arquivo não tem polígono fechado: será analisado o ponto central. Toque em Analisar.';
+      $('bAnalisar').disabled=false;
+    }catch(e){$('info').textContent='Erro: '+e.message}
+  });
 }
 
 function desenharEstudo(){
@@ -65,7 +68,7 @@ async function rodar(){
   if(!estudo||porMunicipio&&!municipioSelecionado)return;
   const porEstado=porMunicipio&&municipioSelecionado.tipo==='estado';
   const raio=+$('raio').value;
-  $('bAnalisar').disabled=true;$('info').textContent=`Consultando a malha de setores do IBGE…${porEstado?' A consulta estadual pode levar mais tempo.':' (pode levar alguns segundos)'}`;
+  $('info').textContent=`Consultando a malha de setores do IBGE…${porEstado?' A consulta estadual pode levar mais tempo.':' (pode levar alguns segundos)'}`;
   const avisosBase=modoConsulta==='raio'?avisosEntrada:[];
   mostrarAvisos($('avisos'),avisosBase);
   try{
@@ -114,7 +117,6 @@ async function rodar(){
     mostrarAvisos($('avisos'),[...avisosBase,...avisosConsulta]);
     $('info').textContent=`Pronto: ${setores.length} setores ${porEstado?'do estado':porMunicipio?'do município':'consultados'} em ${num((performance.now()-t0)/1000,1)} s.`;
   }catch(e){$('info').textContent='Erro: '+e.message}
-  $('bAnalisar').disabled=false;
 }
 
 function resumirSetores(setores,areaM2,contextoSocioeconomico){
@@ -267,7 +269,7 @@ function mostrar(r,contextoSocioeconomico=null,custoConstrucao=null,{porMunicipi
   <p><small>Fonte: IBGE, Censo Demográfico 2022: malha de setores com atributos e agregados de rendimento do responsável por setor.</small></p></section>
   ${secaoSocioeconomica}
   ${secaoCustos}`;
-  $('bCsv').onclick=()=>baixarCsv(r,loc,contextoSocioeconomico,custoConstrucao,{porMunicipio,porEstado,municipio,setores});
+  $('bCsv').onclick=()=>comCarregamento($('bCsv'),'Gerando planilha…',()=>baixarCsv(r,loc,contextoSocioeconomico,custoConstrucao,{porMunicipio,porEstado,municipio,setores}));
 }
 
 function baixarCsv(r,loc,contextoSocioeconomico=null,custoConstrucao=null,{porMunicipio=false,porEstado=false,municipio=null,setores=[]}={}){
@@ -314,11 +316,12 @@ function baixarCsv(r,loc,contextoSocioeconomico=null,custoConstrucao=null,{porMu
   for(const s of setoresCsv){const p=s.props;L_.push([p.CD_SETOR,p.SITUACAO,p.NM_UF,p.NM_MUN,p.NM_DIST,p.NM_SUBDIST,p.NM_BAIRRO,n(pct.get(p.CD_SETOR),1),n(s.fracao,4),p.v0001,p.v0002,n(p.v0005),p.renda?.[0],n(p.renda?.[2]),n(p.renda?.[3])])}
   L_.push([],['Fonte: IBGE, Censo Demográfico 2022.'],[FONTE_SETORES]);
   salvar(new Blob(['\ufeff'+L_.map(l=>l.map(q).join(';')).join('\r\n')],{type:'text/csv'}),`viabilidade_${nome.normalize('NFD').replace(/[^\w-]+/g,'_').slice(0,60)}.csv`);
+  $('info').textContent='Planilha CSV gerada.';
 }
 
 $('arq').onchange=carregar;
 $('zona').onchange=carregar;
-$('bAnalisar').onclick=rodar;
+$('bAnalisar').onclick=()=>comCarregamento($('bAnalisar'),'Consultando…',rodar);
 
 document.querySelectorAll('input[name="modoConsulta"]').forEach(input=>input.onchange=()=>{
   modoConsulta=input.value;

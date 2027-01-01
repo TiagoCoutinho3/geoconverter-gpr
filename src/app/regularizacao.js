@@ -8,6 +8,7 @@ import {feicoesSimples,primeiraCoord} from '../engine/core/feature.js';
 import {zonaDaLongitude,ZONAS} from '../engine/core/crs.js';
 import {buscarImoveis} from '../engine/cadastro/fontes.js';
 import {criarSeletorMunicipio} from './seletor-municipio.js';
+import {comCarregamento} from './loading.js';
 
 const mapa=criarMapa('mapa','satelite',true);
 const gAlvo=L.layerGroup().addTo(mapa),gResultado=L.featureGroup().addTo(mapa),gPonto=L.layerGroup().addTo(mapa);
@@ -46,23 +47,24 @@ function geometriaDePoligonos(polys){
 async function carregar(){
   mostrarAvisos($('avisos'),[]);resultados={sigef:[],car:[]};gResultado.clearLayers();$('resultado').innerHTML='';
   if(!$('arq').files.length){geometria=null;gAlvo.clearLayers();return}
-  $('info').textContent='Lendo…';
-  try{
-    const r=await lerEntrada($('arq'),+$('zona').value);
-    if(r.formato!=='DXF'&&!r.avisos.some(a=>a.includes('projetadas'))){
-      const c=primeiraCoord(r.fc),z=c&&zonaDaLongitude(c[0]);
-      if(ZONAS.includes(z))$('zona').value=z;
-    }
-    mostrarAvisos($('avisos'),r.avisos);
-    const polys=poligonosDe(r.fc);
-    if(!polys.length){$('info').textContent='O arquivo não tem polígono fechado. Envie DXF/SHP/GeoJSON com área.';geometria=null;gAlvo.clearLayers();return}
-    geometria=geometriaDePoligonos(polys);
-    if(modoConsulta==='raio')geometriaRaio=geometria;
-    desenharAlvo();
-    const area=polys.reduce((t,g)=>t+(g.type==='Polygon'?areaGeo(g):g.coordinates.reduce((s,c)=>s+areaGeo({type:'Polygon',coordinates:c}),0)),0);
-    $('info').textContent=`Polígono carregado (${polys.length} parte(s), ~${num(area/10000,2)} ha). Toque em Buscar imóveis.`;
-    $('bBuscar').disabled=false;
-  }catch(e){$('info').textContent='Erro: '+e.message}
+  return comCarregamento($('info'),'Lendo e processando arquivo…',async()=>{
+    try{
+      const r=await lerEntrada($('arq'),+$('zona').value);
+      if(r.formato!=='DXF'&&!r.avisos.some(a=>a.includes('projetadas'))){
+        const c=primeiraCoord(r.fc),z=c&&zonaDaLongitude(c[0]);
+        if(ZONAS.includes(z))$('zona').value=z;
+      }
+      mostrarAvisos($('avisos'),r.avisos);
+      const polys=poligonosDe(r.fc);
+      if(!polys.length){$('info').textContent='O arquivo não tem polígono fechado. Envie DXF/SHP/GeoJSON com área.';geometria=null;gAlvo.clearLayers();return}
+      geometria=geometriaDePoligonos(polys);
+      if(modoConsulta==='raio')geometriaRaio=geometria;
+      desenharAlvo();
+      const area=polys.reduce((t,g)=>t+(g.type==='Polygon'?areaGeo(g):g.coordinates.reduce((s,c)=>s+areaGeo({type:'Polygon',coordinates:c}),0)),0);
+      $('info').textContent=`Polígono carregado (${polys.length} parte(s), ~${num(area/10000,2)} ha). Toque em Buscar imóveis.`;
+      $('bBuscar').disabled=false;
+    }catch(e){$('info').textContent='Erro: '+e.message}
+  });
 }
 
 // Área aproximada em m² de um Polygon GeoJSON (graus) — só para exibição; a busca usa o polígono real.
@@ -94,7 +96,6 @@ mapa.on('click',e=>{
 
 async function buscar(){
   if(!geometria)return;
-  $('bBuscar').disabled=true;
   $('info').textContent=modoConsulta==='municipio'&&municipioSelecionado?.tipo==='estado'
     ?'Consultando imóveis de todo o estado em SIGEF/INCRA e CAR/SICAR… a busca pode levar mais tempo.'
     :'Consultando SIGEF/INCRA e CAR/SICAR…';
@@ -118,7 +119,6 @@ async function buscar(){
     else $('info').textContent='Nenhum imóvel encontrado nas fontes consultadas. Isso não confirma ausência de imóveis na região.';
     renderTabela();
   }catch(e){$('info').textContent='Erro: '+e.message}
-  $('bBuscar').disabled=false;
 }
 
 function desenharResultados(){
@@ -236,7 +236,7 @@ function mostrarDetalhe(it){
 
 $('arq').onchange=carregar;
 $('zona').onchange=()=>{if($('arq').files.length)carregar()};
-$('bBuscar').onclick=buscar;
+$('bBuscar').onclick=()=>comCarregamento($('bBuscar'),'Consultando imóveis…',buscar);
 
 document.querySelectorAll('input[name="modoConsulta"]').forEach(input=>input.onchange=()=>{
   modoConsulta=input.value;

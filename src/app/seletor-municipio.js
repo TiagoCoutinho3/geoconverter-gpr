@@ -26,6 +26,7 @@ export async function criarSeletorMunicipio(container,mapa,onChange){
 
   ufSelect.onchange=async()=>{
     const atual=++sequencia;
+    status.removeAttribute('aria-busy');
     selecionado=null;
     municipios=[];
     resetarCamada();
@@ -38,6 +39,7 @@ export async function criarSeletorMunicipio(container,mapa,onChange){
       return;
     }
     status.textContent='Carregando municípios do IBGE…';
+    status.setAttribute('aria-busy','true');
     try{
       const lista=await listarMunicipios(ufSelect.value);
       if(atual!==sequencia)return;
@@ -52,11 +54,14 @@ export async function criarSeletorMunicipio(container,mapa,onChange){
       if(atual!==sequencia)return;
       escolherOpcao(municipioSelect,'Erro ao carregar municípios',[]);
       status.textContent=`Não foi possível carregar municípios: ${e.message}`;
+    }finally{
+      if(atual===sequencia)status.removeAttribute('aria-busy');
     }
   };
 
   municipioSelect.onchange=async()=>{
     const atual=++sequencia;
+    status.removeAttribute('aria-busy');
     selecionado=null;
     resetarCamada();
     onChange(null);
@@ -70,6 +75,7 @@ export async function criarSeletorMunicipio(container,mapa,onChange){
     if(!estadoInteiro&&!municipio)return;
     const nome=estadoInteiro?`Estado de ${uf.nome}`:municipio.nome;
     status.textContent=`Carregando limite de ${nome}…`;
+    status.setAttribute('aria-busy','true');
     try{
       const codigo=estadoInteiro?uf.id:municipio.id;
       const limite=estadoInteiro?await obterMalhaEstado(codigo):await obterMalhaMunicipio(codigo);
@@ -88,9 +94,12 @@ export async function criarSeletorMunicipio(container,mapa,onChange){
     }catch(e){
       if(atual!==sequencia)return;
       status.textContent=`Não foi possível carregar o limite de ${estadoInteiro?'estado':'município'}: ${e.message}`;
+    }finally{
+      if(atual===sequencia)status.removeAttribute('aria-busy');
     }
   };
 
+  status.setAttribute('aria-busy','true');
   try{
     estados=await listarEstados();
     escolherOpcao(ufSelect,'Selecione um estado',estados);
@@ -99,6 +108,8 @@ export async function criarSeletorMunicipio(container,mapa,onChange){
     escolherOpcao(ufSelect,'Erro ao carregar estados',[]);
     ufSelect.disabled=true;
     status.textContent=`Não foi possível carregar estados: ${e.message}`;
+  }finally{
+    status.removeAttribute('aria-busy');
   }
 
   return {

@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {buscar,irPara} from './busca.js';
+import {comCarregamento} from './loading.js';
 
 const FUNDOS={
   satelite:()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagem: Esri'}),
@@ -94,42 +95,39 @@ export function criarMapa(id,modo='satelite',comControles=true){
       const buscarNoMapa=async()=>{
         const query=input.value.trim();
         if(!query)return;
-        botaoBuscar.disabled=true;
-        botaoBuscar.textContent='Buscando…';
         resultados.replaceChildren();
         resultados.setAttribute('role','status');
         resultados.removeAttribute('aria-label');
         resultados.hidden=false;
         resultados.textContent='Buscando endereços…';
-        try{
-          const encontrados=await buscar(query);
-          resultados.replaceChildren();
-          if(!encontrados.length){
-            resultados.textContent='Nenhum resultado encontrado.';
-            return;
+        await comCarregamento(botaoBuscar,'Buscando…',async()=>{
+          try{
+            const encontrados=await buscar(query);
+            resultados.replaceChildren();
+            if(!encontrados.length){
+              resultados.textContent='Nenhum resultado encontrado.';
+              return;
+            }
+            resultados.setAttribute('role','region');
+            resultados.setAttribute('aria-label','Resultados da busca');
+            encontrados.forEach(r=>{
+              const item=L.DomUtil.create('button','mapa-busca-item',resultados);
+              item.type='button';
+              item.textContent=r.titulo;
+              item.onclick=()=>{
+                if(marcadorBusca)marcadorBusca.remove();
+                marcadorBusca=irPara(mapa,r.lat,r.lng);
+                input.value='';
+                resultados.hidden=true;
+                fecharBusca();
+              };
+            });
+          }catch(e){
+            resultados.setAttribute('role','status');
+            resultados.textContent='Erro na busca de endereço. Tente novamente.';
+            console.error('Erro na busca:',e);
           }
-          resultados.setAttribute('role','region');
-          resultados.setAttribute('aria-label','Resultados da busca');
-          encontrados.forEach(r=>{
-            const item=L.DomUtil.create('button','mapa-busca-item',resultados);
-            item.type='button';
-            item.textContent=r.titulo;
-            item.onclick=()=>{
-              if(marcadorBusca)marcadorBusca.remove();
-              marcadorBusca=irPara(mapa,r.lat,r.lng);
-              input.value='';
-              resultados.hidden=true;
-              fecharBusca();
-            };
-          });
-        }catch(e){
-          resultados.setAttribute('role','status');
-          resultados.textContent='Erro na busca de endereço. Tente novamente.';
-          console.error('Erro na busca:',e);
-        }finally{
-          botaoBuscar.disabled=false;
-          botaoBuscar.textContent='Buscar';
-        }
+        });
       };
       botao.onclick=()=>{
         if(!painel.hidden){

@@ -6,6 +6,7 @@ import {$,preencherZonas,lerEntrada,mostrarAvisos,nomeBase,desenharColecao} from
 import {converter,FORMATOS_SAIDA} from '../engine/converters/index.js';
 import {feicoesSimples,primeiraCoord} from '../engine/core/feature.js';
 import {zonaDaLongitude,ZONAS} from '../engine/core/crs.js';
+import {comCarregamento} from './loading.js';
 
 let mapa,grupo,atual=null,historico=[],sel=new Set();
 let modoDesenho=null,pontosLinha=[],tempLayer=null;
@@ -31,22 +32,23 @@ criarMapaComModo('satelite');
 async function carregar(){
   atual=null;$('baixar').disabled=true;mostrarAvisos($('avisos'),[]);sel.clear();historico=[];
   if(!$('arq').files.length)return;
-  $('info').textContent='Lendo…';
-  try{
-    const r=await lerEntrada($('arq'),+$('zona').value);
-    if(r.formato!=='DXF'&&!r.avisos.some(a=>a.includes('projetadas'))){
-      const c=primeiraCoord(r.fc),z=c&&zonaDaLongitude(c[0]);
-      if(ZONAS.includes(z))$('zona').value=z;
-    }
-    const n={Point:0,LineString:0,Polygon:0};
-    for(const f of feicoesSimples({type:'FeatureCollection',features:todosFeatures(r.fc)}))n[f.geometry.type]++;
-    $('info').textContent=`${r.formato}: ${n.Polygon} polígonos, ${n.LineString} linhas, ${n.Point} pontos/textos.`;
-    mostrarAvisos($('avisos'),r.avisos);
-    atual=r;
-    desenharComSelecao();
-    atualizarInterface();
-    $('baixar').disabled=!r.fc.features.length;
-  }catch(e){$('info').textContent='Erro: '+e.message;grupo.clearLayers()}
+  return comCarregamento($('info'),'Lendo e processando arquivo…',async()=>{
+    try{
+      const r=await lerEntrada($('arq'),+$('zona').value);
+      if(r.formato!=='DXF'&&!r.avisos.some(a=>a.includes('projetadas'))){
+        const c=primeiraCoord(r.fc),z=c&&zonaDaLongitude(c[0]);
+        if(ZONAS.includes(z))$('zona').value=z;
+      }
+      const n={Point:0,LineString:0,Polygon:0};
+      for(const f of feicoesSimples({type:'FeatureCollection',features:todosFeatures(r.fc)}))n[f.geometry.type]++;
+      $('info').textContent=`${r.formato}: ${n.Polygon} polígonos, ${n.LineString} linhas, ${n.Point} pontos/textos.`;
+      mostrarAvisos($('avisos'),r.avisos);
+      atual=r;
+      desenharComSelecao();
+      atualizarInterface();
+      $('baixar').disabled=!r.fc.features.length;
+    }catch(e){$('info').textContent='Erro: '+e.message;grupo.clearLayers()}
+  });
 }
 
 function todosFeatures(fc){
@@ -247,7 +249,7 @@ $('mapa').addEventListener('pointerup',ev=>{
 $('arq').onchange=carregar;
 $('zona').onchange=()=>{if(atual?.formato==='DXF'||atual?.avisos.some(a=>a.includes('projetadas')))carregar()};
 
-$('baixar').onclick=async()=>{
+$('baixar').onclick=()=>comCarregamento($('baixar'),'Convertendo e gerando arquivo…',async()=>{
   try{
     const fc=todosFeatures(atual.fc);
     const opcoes={zona:+$('zona').value,nome:nomeBase($('arq'))};
@@ -258,5 +260,6 @@ $('baixar').onclick=async()=>{
     }
     const r=await converter(fc,$('saida').value,opcoes);
     salvar(new Blob([r.dados],{type:r.mime}),r.nome);
+    $('info').textContent=`${r.nome} gerado.`;
   }catch(e){$('info').textContent='Erro: '+e.message}
-};
+});
