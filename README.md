@@ -1,6 +1,6 @@
-# geoconverter-gpr
+# geoconverter
 
-Central de geoprocessamento do Grupo Porto Real. Tudo roda no navegador.
+Central de geoprocessamento. Tudo roda no navegador.
 
 - **Conversor de formatos** (`conversor.html`): DXF, SHP, KML, KMZ e GeoJSON entre si. DWG ainda não é suportado.
 - **DXF para Shapefile** (`dxf-shp.html`): conversão com quadro de áreas, seleção e exclusão de partes do desenho.
@@ -35,7 +35,7 @@ A Vercel roda `npm run build` e publica `dist/` (ver `vercel.json`).
 
 ```
 index.html              página (HTML da interface)
-public/                 arquivos estáticos (logo)
+public/                 arquivos estáticos
 src/app/                interface: mapa, seleção, botões, downloads
 src/engine/             motor independente da interface
   readers/dxf.js        leitura de DXF em texto

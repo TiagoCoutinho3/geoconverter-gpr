@@ -18,6 +18,6 @@ function secao(m,zona){
 }
 
 // Um memorial por página.
-export const documentoMemorial=(memoriais,zona)=>new Document({creator:'Grupo Porto Real',title:'Memorial descritivo',sections:memoriais.map(m=>secao(m,zona))});
+export const documentoMemorial=(memoriais,zona)=>new Document({title:'Memorial descritivo',sections:memoriais.map(m=>secao(m,zona))});
 export const docxMemorial=(memoriais,zona)=>Packer.toBlob(documentoMemorial(memoriais,zona));
 export const docxMemorialBuffer=(memoriais,zona)=>Packer.toBuffer(documentoMemorial(memoriais,zona));
