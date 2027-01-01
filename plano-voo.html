@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plano de voo · Topografia</title>
+</head>
+<body>
+<header><a href="/topografia.html" title="Voltar à topografia"><img src="/logo.png" alt="Grupo Porto Real"></a><div><h1>Plano de voo de drone</h1><p><a href="/topografia.html" style="color:inherit">← Ferramentas de topografia</a></p></div></header>
+<section>
+  <label>Área de interesse <small>(GeoJSON, SHP, KML/KMZ, DXF ou desenho no mapa)</small><input type="file" id="arq" accept=".geojson,.json,.shp,.zip,.kml,.kmz,.dxf"></label>
+  <label>Zona UTM <select id="zona"></select></label>
+  <button id="bDesenhar" type="button" aria-pressed="false">Desenhar área no mapa</button>
+</section>
+<section>
+  <div class="form-grid">
+    <label>Drone/sensor
+      <select id="drone"><option value="mavic3e">Mavic 3 Enterprise</option><option value="phantom4rtk">Phantom 4 RTK</option><option value="matrice350p1">Matrice 350 RTK / P1</option><option value="custom">Personalizado</option></select>
+    </label>
+    <label>Altitude de voo (m)<input id="altitude" type="number" min="1" max="500" step="1" value="120"></label>
+    <label>Sobreposição frontal (%)<input id="frontal" type="number" min="0" max="95" step="1" value="80"></label>
+    <label>Sobreposição lateral (%)<input id="lateral" type="number" min="0" max="95" step="1" value="70"></label>
+  </div>
+  <div id="custom" class="form-grid" hidden>
+    <label>Largura do sensor (mm)<input id="larguraSensor" type="number" step=".1" value="17.3"></label>
+    <label>Altura do sensor (mm)<input id="alturaSensor" type="number" step=".1" value="13"></label>
+    <label>Largura da imagem (px)<input id="larguraImagem" type="number" step="1" value="5280"></label>
+    <label>Altura da imagem (px)<input id="alturaImagem" type="number" step="1" value="3956"></label>
+    <label>Distância focal (mm)<input id="focal" type="number" step=".01" value="12.29"></label>
+  </div>
+  <button id="bCalcular" disabled>Calcular plano de voo</button>
+</section>
+<p id="info" role="status">Desenhe ou carregue a área de interesse.</p>
+<div id="avisos"></div>
+<div id="mapa" class="mapa"></div>
+<div id="resultado"></div>
+<script type="module" src="/src/app/plano-voo.js"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dividir terreno por área · Topografia</title>
+</head>
+<body>
+<header><a href="/topografia.html" title="Voltar à topografia"><img src="/logo.png" alt="Grupo Porto Real"></a><div><h1>Dividir terreno por área</h1><p><a href="/topografia.html" style="color:inherit">← Ferramentas de topografia</a></p></div></header>
+<section>
+  <label>Polígono <small>(GeoJSON, SHP, KML/KMZ, DXF ou desenho no mapa)</small><input type="file" id="arq" accept=".geojson,.json,.shp,.zip,.kml,.kmz,.dxf"></label>
+  <label>Zona UTM <select id="zona"></select></label>
+  <button id="bDesenhar" type="button" aria-pressed="false">Desenhar polígono no mapa</button>
+</section>
+<section>
+  <div class="form-grid">
+    <label>Modo de divisão
+      <select id="modo"><option value="area">Área por lote (m²)</option><option value="count">Número de lotes iguais</option><option value="percent">Percentual por lote (%)</option></select>
+    </label>
+    <label id="valorLabel">Área por lote (m²)<input id="valor" type="number" min="1" step="1" value="1000"></label>
+    <label>Azimute da linha de corte (°)<input id="azimute" type="number" min="0" max="360" step="1" value="90"></label>
+  </div>
+  <button id="bDividir" disabled>Dividir terreno</button>
+</section>
+<p id="info" role="status">Envie um polígono ou desenhe a área no mapa.</p>
+<div id="avisos"></div>
+<div id="mapa" class="mapa"></div>
+<div id="resultado"></div>
+<script type="module" src="/src/app/dividir-terreno.js"></script>
+</body>
+</html>
